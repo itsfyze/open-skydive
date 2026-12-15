@@ -227,6 +227,10 @@ function notice() {
   $('preferences').hidden = mode === 'local'
   $('fastClicks').disabled = mode === 'gemini'
   $('fastBox').hidden = !desktop || $('guide').checked || $('fastClicks').disabled
+  const countdownHidden = !desktop || mode === 'gemini'
+  $('countdownBox').hidden = countdownHidden || $('guide').checked
+  $('countdownMsBox').hidden = countdownHidden || $('guide').checked || !$('countdown').checked
+  $('countdownRiskyBox').hidden = countdownHidden || $('guide').checked || !$('countdown').checked
   $('verifyGoalBox').hidden = !native || !model?.textOnly || !caps.goalVerifier || $('guide').checked
   const parts = []
   if (desktop && $('guide').checked) parts.push(t('只在屏幕上标注，不点击或输入。1 秒内双按 Esc 退出。'))
@@ -703,8 +707,8 @@ if (native) {
   $('provider').onchange = () => {
     const provider = $('provider').value
     resetProbe()
-    const localChat = provider === 'ollama' || provider === 'lmstudio'
-    const needsBase = provider === 'proxy' || localChat
+    const localChat = provider === 'ollama' || provider === 'lmstudio' || provider === 't3'
+    const needsBase = provider === 'proxy' || (localChat && provider !== 't3')
     const fixedModel = { deepseek: 'deepseek-flash', gemini: 'gemini-4-live' }[provider]
     const defaultModels = {
       openai: 'gpt-5-mini',
@@ -718,18 +722,36 @@ if (native) {
       ollama: 'http://127.0.0.1:11434/v1',
       lmstudio: 'http://127.0.0.1:1234/v1',
     }
+    const t3Entry = provider === 't3' ? (caps.t3?.models?.[0] ?? null) : null
+    const t3List = $('t3Models')
+    t3List.replaceChildren()
+    for (const entry of caps.t3?.models ?? [])
+      for (const model of entry.models) {
+        const option = document.createElement('option')
+        option.value = model
+        option.label = entry.models.length > 1 ? entry.name + ' · ' + model : entry.name
+        t3List.append(option)
+      }
     $('baseLabel').hidden = $('baseUrl').hidden = $('baseUrl').disabled = !needsBase
     $('baseUrl').required = needsBase
     $('baseUrl').value = defaultUrls[provider] || ''
-    $('modelId').value = fixedModel || defaultModels[provider] || 'gpt-5-mini'
+    $('modelId').value = fixedModel || defaultModels[provider] || t3Entry?.models?.[0] || 'gpt-5-mini'
     $('modelId').readOnly = !!fixedModel
+    $('textOnlyBox').hidden = !['t3', 'ollama', 'lmstudio'].includes(provider)
+    $('textOnly').checked = false
     $('secondLabel').hidden = $('secondModel').hidden = $('secondModel').disabled =
       !['openai', 'proxy'].includes(provider)
     $('secondModel').value = $('apiKey').value = ''
     $('apiKey').required = !localChat
-    $('apiKey').placeholder = localChat ? t('可选（本机无需密钥）') : t('输入新密钥')
+    $('apiKey').placeholder = localChat ? t('密钥来自 T3 配置，无需填写') : t('输入新密钥')
+    if (provider === 't3' && !t3Entry) {
+      $('connectionError').hidden = false
+      $('connectionError').textContent = t('未找到 T3 Code 配置，请确认 ~/.config/opencode/opencode.json')
+    }
     $('testNote').textContent = localChat
-      ? t('仅向本机模型服务发送固定短文本，无需密钥。')
+      ? provider === 't3'
+        ? t('模型服务来自 T3 Code 配置，密钥留在该配置内，不进入本应用。')
+        : t('仅向本机模型服务发送固定短文本，无需密钥。')
       : t(
           provider === 'gemini'
             ? '仅测试实时连接，不发送画面或声音。可能产生费用。'
@@ -751,12 +773,19 @@ if (native) {
     }
   }
   function draft() {
+    const provider = $('provider').value
+    const model = $('modelId').value
+    const entry = provider === 't3' ? (caps.t3?.models ?? []).find((p) => p.models.includes(model)) : null
     return {
-      provider: $('provider').value,
+      provider,
       baseUrl: $('baseUrl').value,
       token: $('apiKey').value,
-      model: $('modelId').value,
+      model,
       alternate: $('secondModel').value,
+      ...(provider === 't3' && {
+        t3Provider: entry?.id ?? '',
+        textOnly: !$('textOnlyBox').hidden && $('textOnly').checked,
+      }),
     }
   }
   function lockConnection(disabled) {
@@ -930,6 +959,9 @@ $('apply').onclick = async () => {
       instructions: $('instructions').value,
       guide: $('guide').checked,
       fastClicks: choice !== 'gemini' && $('fastClicks').checked,
+      countdown: !$('countdownBox').hidden && $('countdown').checked,
+      countdownMs: !$('countdownMsBox').hidden ? Number($('countdownMs').value) : undefined,
+      countdownRisky: !$('countdownRiskyBox').hidden && $('countdownRisky').checked,
       verifyGoal: !$('verifyGoalBox').hidden && $('verifyGoal').checked,
     })
   } catch (e) {
@@ -939,7 +971,7 @@ $('apply').onclick = async () => {
     $('apply').disabled = false
   }
 }
-for (const id of ['mode', 'target', 'guide', 'fastClicks', 'verifyGoal', 'localOcr', 'quick']) $(id).onchange = notice
+for (const id of ['mode', 'target', 'guide', 'fastClicks', 'verifyGoal', 'localOcr', 'quick', 'countdown', 'countdownMs', 'countdownRisky']) $(id).onchange = notice
 for (const id of ['config', 'more']) $(id).onclick = () => showSettings()
 $('connection').onclick = () => {
   if (!native || cfg.desktop) return showSettings()

@@ -31,7 +31,7 @@ import { startBridge } from './bridge.mjs'
 const { app, BrowserWindow, Menu, desktopCapturer, globalShortcut, ipcMain, screen, shell, systemPreferences } =
   electron
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
-const base = loadConfig(join(root, '.env'))
+const base = loadConfig(join(root, '.env'), { T3_DISCOVER: process.env.T3_DISCOVER ?? '1' })
 const goalVerifier = createGoalVerifier(base)
 let config = base,
   setup,
@@ -534,6 +534,8 @@ async function configure(options, notify = true) {
     guide: !!options.guide,
     fastClicks: liveProvider !== 'gemini' && options.fastClicks === true && options.desktop === true,
     countdown: liveProvider !== 'gemini' && options.countdown !== false,
+    countdownMs: options.countdownMs,
+    countdownRisky: liveProvider !== 'gemini' && options.countdownRisky === true && options.desktop === true,
   }
   try {
     if (settings.desktop) {

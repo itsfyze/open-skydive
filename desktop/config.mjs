@@ -1,5 +1,7 @@
 import { parseEnv } from 'node:util'
 import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { DEFAULT_VALEN_MODEL, DEFAULT_VALEN_URL } from './valen-decision.mjs'
 import { DEFAULT_ANTHROPIC_MODEL } from './anthropic.mjs'
 import { isLoopbackUrl } from './chat-vision.mjs'
@@ -12,6 +14,75 @@ function endpoint(base, suffix) {
   }
   url.pathname = url.pathname.replace(/\/+$/, '').replace(new RegExp(`/v1(?:/${suffix})?$`), '') + '/v1/' + suffix
   return url
+}
+
+// T3 Code (OpenCode-compatible) model config. The same file can declare custom
+// providers under `provider` or `providers`; each entry needs options.baseURL.
+export function t3File(opts = {}) {
+  if (opts.t3Path) return opts.t3Path
+  const custom = String(opts.T3_CONFIG || '').trim()
+  if (custom) return custom
+  return join(homedir(), '.config', 'opencode', 'opencode.json')
+}
+
+function t3Entry(id, entry) {
+  const baseURL = String(entry?.options?.baseURL || '').trim()
+  if (!baseURL) return null
+  try {
+    const url = new URL(baseURL)
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null
+    const models = Object.keys(entry.models ?? {})
+    return {
+      id,
+      name: String(entry.name || id),
+      baseURL,
+      apiKey: String(entry.options.apiKey || '').trim(),
+      models,
+      local: isLoopbackUrl(url),
+    }
+  } catch {
+    return null
+  }
+}
+
+export function readT3Config(file) {
+  let raw
+  try {
+    raw = readFileSync(file, 'utf8')
+  } catch {
+    return { providers: [], error: 'not-found' }
+  }
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return { providers: [], error: 'invalid' }
+  }
+  const providers = []
+  for (const map of [parsed?.provider, parsed?.providers]) {
+    if (!map || typeof map !== 'object') continue
+    for (const [id, entry] of Object.entries(map)) {
+      if (typeof entry !== 'object' || !entry) continue
+      const clean = t3Entry(String(id), entry)
+      if (clean && !providers.some((p) => p.id === clean.id)) providers.push(clean)
+    }
+  }
+  // Local proxies first, then by model count, then by id for a stable order.
+  providers.sort(
+    (a, b) =>
+      Number(b.local) - Number(a.local) || b.models.length - a.models.length || (a.id < b.id ? -1 : 1),
+  )
+  return { providers, error: providers.length ? null : 'empty' }
+}
+
+// A connection may pin one T3 provider; otherwise prefer a local proxy.
+export function pickT3Provider(t3, wanted) {
+  if (!t3.providers.length) return null
+  if (wanted) {
+    const found = t3.providers.find((p) => p.id === wanted)
+    if (found) return found
+  }
+  return t3.providers[0]
 }
 
 export function loadConfig(file, env = process.env) {
@@ -49,8 +120,12 @@ export function loadConfig(file, env = process.env) {
   const chatModel = customChat
     ? opts.CHAT_MODEL?.trim() || 'qwen2.5vl'
     : opts.OPENROUTER_MODEL?.trim() || 'anthropic/claude-sonnet-4.5'
-  return {
-    responses,
+  const chatTextOnly = customChat && (opts.CHAT_TEXT_ONLY?.trim() === '1' || opts.T3_TEXT_ONLY?.trim() === '1')
+  // T3 discovery is opt-in so tests and plain proxy setups stay hermetic. The
+  // desktop app passes T3_DISCOVER=1 at launch; T3_CONFIG also enables it.
+  const t3Discover = Boolean(opts.T3_CONFIG?.trim()) || opts.T3_DISCOVER?.trim() === '1'
+  const t3 = t3Discover ? readT3Config(t3File(opts)) : null
+  return {    responses,
     ...profile(model),
     alternate: alternate && alternate !== model ? profile(alternate) : null,
     ocrLang: opts.SKYDIVE_OCR_LANG || 'eng',
@@ -65,6 +140,12 @@ export function loadConfig(file, env = process.env) {
     chatUrl,
     chatKey,
     chatModel,
+    chatTextOnly,
+    ...(t3Discover && {
+      t3,
+      t3Provider: opts.T3_PROVIDER?.trim() || '',
+      t3Path: t3File(opts),
+    }),
     valenUrl,
     valenModel,
     valenKey: opts.VALEN_API_KEY?.trim() || '',
@@ -95,7 +176,7 @@ export function selectModel(config, slot = 'primary') {
   if (slot === 'chat' && config.chatUrl && (config.chatKey || isLoopbackUrl(config.chatUrl)))
     return {
       model: config.chatModel,
-      textOnly: false,
+      textOnly: config.chatTextOnly === true || isDeepSeekTextModel(config.chatModel),
       chatUrl: config.chatUrl,
       chatKey: config.chatKey || '',
     }
@@ -132,6 +213,16 @@ export function modelMenu(config) {
       }),
     ...(config.deepseekKey && {
       deepseek: { ...describe(selectModel(config, 'deepseek')), endpoint: 'https://api.deepseek.com' },
+    }),
+    ...(config.t3?.providers?.length && {
+      t3: {
+        models: config.t3.providers.map((p) => ({
+          id: p.id,
+          name: p.name,
+          local: p.local,
+          models: p.models.slice(0, 64),
+        })),
+      },
     }),
     ...(config.geminiKey && { gemini: { model: config.geminiLiveModel } }),
     endpoint: config.responses.origin,

@@ -12,8 +12,16 @@ export function canCountdown(a, config) {
     !(config.mode === 'live' && config.liveProvider === 'gemini') &&
     a.name === 'click' &&
     !a[ocrTarget] &&
-    !a.review
+    // Risky clicks keep explicit review unless auto-countdown was opted in.
+    (config.countdownRisky === true || !a.review)
   )
+}
+
+// The review countdown is a deliberate auto-acceptance window. Keep it inside
+// a sane band and fall back to the built-in duration for junk input.
+export function countdownMs(config, fallback = COUNTDOWN_MS) {
+  const ms = Number(config?.countdownMs)
+  return Number.isFinite(ms) ? Math.min(10000, Math.max(500, Math.round(ms))) : fallback
 }
 
 export const defaults = Object.freeze({
@@ -24,6 +32,9 @@ export const defaults = Object.freeze({
   guide: false,
   fastClicks: false,
   countdown: true,
+  // No countdownMs here: an unset value defers to the Session constructor,
+  // which keeps the built-in duration unless the UI supplies one.
+  countdownRisky: false,
   verifyGoal: false,
   quick: true,
   localOcr: false,
@@ -262,7 +273,7 @@ export class Session {
   ask(a, signal) {
     return new Promise((resolve, reject) => {
       const id = ++this.seq
-      const countdownMs = canCountdown(a, this.config) ? this.countdownMs : 0
+      const countdown = canCountdown(a, this.config) ? countdownMs(this.config, this.countdownMs) : 0
       let timer = null
       const clear = () => {
         if (timer) {
@@ -284,10 +295,10 @@ export class Session {
           resolve()
         },
       }
-      if (countdownMs > 0) {
-        timer = setTimeout(() => this.review(id, true), countdownMs)
+      if (countdown > 0) {
+        timer = setTimeout(() => this.review(id, true), countdown)
       }
-      this.update('review', describe(a), { id, review: a.review || '', countdownMs })
+      this.update('review', describe(a), { id, review: a.review || '', countdownMs: countdown })
     })
   }
 

@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { devNull } from 'node:os'
 import { join } from 'node:path'
-import { loadConfig } from './config.mjs'
+import { loadConfig, pickT3Provider, readT3Config, t3File } from './config.mjs'
 import { isLoopbackUrl } from './chat-vision.mjs'
 
 const invalidUrl = 'Use an HTTPS base URL or local HTTP.'
@@ -26,13 +26,13 @@ function proxyUrl(value) {
   return url.href
 }
 
-const PROVIDERS = ['openai', 'proxy', 'deepseek', 'gemini', 'anthropic', 'openrouter', 'ollama', 'lmstudio']
+const PROVIDERS = ['openai', 'proxy', 'deepseek', 'gemini', 'anthropic', 'openrouter', 'ollama', 'lmstudio', 't3']
 const LOCAL_DEFAULTS = { ollama: 'http://127.0.0.1:11434/v1', lmstudio: 'http://127.0.0.1:1234/v1' }
 
 function connection(input) {
   const provider = input?.provider
   if (!PROVIDERS.includes(provider)) throw Error('Choose a provider.')
-  const localProvider = provider === 'ollama' || provider === 'lmstudio'
+  const localProvider = provider === 'ollama' || provider === 'lmstudio' || provider === 't3'
   const token = typeof input.token === 'string' ? input.token.trim() : ''
   if (token) {
     if (!/^[\x21-\x7e]{1,4096}$/.test(token)) throw Error('Enter a valid API key.')
@@ -50,6 +50,16 @@ function connection(input) {
     return value.trim()
   }
   const model = modelId(input.model)
+  if (provider === 't3') {
+    // Endpoint and key resolve from the T3 Code config at load time. The saved
+    // record pins only the model choice and the text-only opt-in.
+    const textOnly = input.textOnly === true
+    const t3Provider =
+      typeof input.t3Provider === 'string' && input.t3Provider.trim()
+        ? input.t3Provider.trim().slice(0, 64)
+        : ''
+    return { provider, token: '', model, textOnly, t3Provider, alternate: '', baseUrl: '' }
+  }
   if (provider === 'anthropic') return { provider, token, model, alternate: '', baseUrl: '' }
   if (provider === 'openrouter') {
     return { provider, token, model, alternate: '', baseUrl: 'https://openrouter.ai/api/v1' }
@@ -76,6 +86,22 @@ export function draftConfig(input, base = {}) {
     return loadConfig(devNull, { ...local, ANTHROPIC_API_KEY: token, ANTHROPIC_MODEL: model })
   if (provider === 'openrouter' || provider === 'ollama' || provider === 'lmstudio')
     return loadConfig(devNull, { ...local, CHAT_BASE_URL: baseUrl, CHAT_MODEL: model, CHAT_API_KEY: token })
+  if (provider === 't3') {
+    const t3 = base.t3?.providers?.length ? base.t3 : readT3Config(t3File(base.t3Path ? base : process.env))
+    let entry = pickT3Provider(t3, input.t3Provider || base.t3Provider)
+    if (!entry) throw Error('T3 Code 配置里没有可用的模型服务')
+    // A typed model id may live in another entry; accept unknown ids too.
+    if (!entry.models.includes(input.model)) {
+      entry = t3.providers.find((p) => p.models.includes(input.model)) ?? entry
+    }
+    return loadConfig(devNull, {
+      ...local,
+      CHAT_BASE_URL: entry.baseURL,
+      CHAT_MODEL: input.model,
+      CHAT_API_KEY: entry.apiKey,
+      ...(input.textOnly === true ? { CHAT_TEXT_ONLY: '1' } : {}),
+    })
+  }
   return loadConfig(devNull, {
     ...local,
     ...(provider === 'proxy' ? { BASE_URL: baseUrl, AUTH_TOKEN: token } : { OPENAI_API_KEY: token }),

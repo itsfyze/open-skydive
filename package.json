@@ -43,5 +43,9 @@
     "esbuild": "0.28.2",
     "playwright-core": "1.66.0",
     "prettier": "3.10.3"
+  },
+  "allowScripts": {
+    "koffi@3.5.0": true,
+    "esbuild@0.28.2": true
   }
 }

@@ -147,6 +147,16 @@ const translations = {
   快速: 'Fast',
   '只标注，不操作': 'Guide only',
   允许普通单击免确认: 'Skip review for ordinary clicks',
+  普通单击倒计时自动确认: 'Auto-approve ordinary clicks after a countdown',
+  '倒计时时长（毫秒）': 'Countdown duration (ms)',
+  '高风险单击也自动倒计时（不推荐）': 'Also auto-countdown risky clicks (not recommended)',
+  '密钥来自 T3 配置，无需填写': 'Key comes from your T3 config, nothing to enter',
+  '未找到 T3 Code 配置，请确认 ~/.config/opencode/opencode.json':
+    'T3 Code config not found. Check ~/.config/opencode/opencode.json.',
+  '模型服务来自 T3 Code 配置，密钥留在该配置内，不进入本应用。':
+    'The model service comes from your T3 Code config. Its key stays in that config and never enters this app.',
+  '纯文本模型（用本地 OCR 规划）': 'Text-only model (plan with local OCR)',
+  'T3 Code 配置里没有可用的模型服务': 'No usable model service in the T3 Code config.',
   自定义模型指令: 'Custom model instructions',
   '例如：每次只执行一步，用中文回答': 'Example: work one step at a time.',
   重置记忆: 'Forget history',

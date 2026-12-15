@@ -12,7 +12,7 @@ import {
   realpathSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)))
@@ -121,7 +121,8 @@ export function stageApp(target, app) {
     const from = join([koffi, sherpa].includes(pkg) ? native : modules, pkg)
     const dest = join('node_modules', pkg)
     const meta = read(join(from, 'package.json'))
-    const pin = lock[dest]
+    // Lockfile keys always use forward slashes, even on Windows.
+    const pin = lock[dest.split(sep).join('/')]
     if (!pin || pin.dev || meta.name !== pkg || meta.version !== pin.version)
       throw Error('Missing or wrong version for ' + pkg)
     function include(dir, pattern) {
@@ -155,8 +156,8 @@ export function stageApp(target, app) {
       if (
         !bundled.some(
           (f) =>
-            f.startsWith(dest + '/') &&
-            /\/(?:lib)?onnxruntime\./i.test(f) &&
+            f.startsWith(dest + sep) &&
+            new RegExp(`(?:/|\\\\)(?:lib)?onnxruntime\\.`, 'i').test(f) &&
             library.test(f.slice(dest.length + 1)),
         )
       )

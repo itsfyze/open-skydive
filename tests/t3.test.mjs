@@ -1,0 +1,144 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir, devNull } from 'node:os'
+import { join } from 'node:path'
+import { loadConfig, modelMenu, pickT3Provider, readT3Config, t3File } from '../desktop/config.mjs'
+import { draftConfig } from '../desktop/setup.mjs'
+import { canCountdown, countdownMs, defaults } from '../src/session.mjs'
+import { action } from '../src/actions.mjs'
+
+function writeT3(directory, body) {
+  const file = join(directory, 'opencode.json')
+  writeFileSync(file, JSON.stringify(body))
+  return file
+}
+
+function t3Fixture() {
+  return {
+    provider: {
+      'kaggle-qwen4': {
+        npm: '@ai-sdk/openai-compatible',
+        name: 'Kaggle Qwen4',
+        options: { baseURL: 'https://remote.example/v1', apiKey: 'remote-key' },
+        models: { 'qwen4-35b': {} },
+      },
+    },
+    providers: {
+      deepai: {
+        name: 'deepai bridge',
+        options: { baseURL: 'http://127.0.0.1:8001/v1', apiKey: 'local-key' },
+        models: { 'glm-5.3-flash': {}, 'deepseek-v4.1-flash': {} },
+      },
+      broken: { name: 'no base url', options: {}, models: { x: {} } },
+    },
+  }
+}
+
+test('readT3Config merges both maps, drops unusable entries and sorts local first', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'skydive-t3-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const file = writeT3(directory, t3Fixture())
+
+  const t3 = readT3Config(file)
+  assert.equal(t3.error, null)
+  assert.deepEqual(t3.providers.map((p) => p.id), ['deepai', 'kaggle-qwen4'])
+  const local = t3.providers[0]
+  assert.equal(local.local, true)
+  assert.equal(local.baseURL, 'http://127.0.0.1:8001/v1')
+  assert.deepEqual(local.models, ['glm-5.3-flash', 'deepseek-v4.1-flash'])
+  assert.equal(pickT3Provider(t3).id, 'deepai')
+  assert.equal(pickT3Provider(t3, 'kaggle-qwen4').id, 'kaggle-qwen4')
+  assert.equal(pickT3Provider(t3, 'missing').id, 'deepai')
+})
+
+test('readT3Config reports missing, invalid and empty configs', (t) => {
+  assert.equal(readT3Config(join(tmpdir(), 'skydive-t3-missing.json')).error, 'not-found')
+  const directory = mkdtempSync(join(tmpdir(), 'skydive-t3-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const invalid = join(directory, 'broken.json')
+  writeFileSync(invalid, '{ nope')
+  assert.equal(readT3Config(invalid).error, 'invalid')
+  const empty = join(directory, 'empty.json')
+  writeFileSync(empty, '{}')
+  assert.equal(readT3Config(empty).error, 'empty')
+})
+
+test('t3File honors T3_CONFIG and falls back to the default opencode path', () => {
+  assert.equal(t3File({ T3_CONFIG: 'D:/cfg/opencode.json' }), 'D:/cfg/opencode.json')
+  assert.ok(t3File({}).endsWith(join('.config', 'opencode', 'opencode.json')))
+})
+
+test('a t3 connection resolves endpoint and key from the T3 config at load time', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'skydive-t3-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const path = writeT3(directory, t3Fixture())
+  const base = loadConfig(devNull, { T3_CONFIG: path })
+
+  const config = draftConfig({ provider: 't3', model: 'glm-5.3-flash' }, base)
+  assert.equal(config.chatUrl.href, 'http://127.0.0.1:8001/v1/chat/completions')
+  assert.equal(config.chatModel, 'glm-5.3-flash')
+  assert.equal(config.chatKey, 'local-key')
+  assert.equal(config.chatTextOnly, false)
+
+  const pinned = draftConfig(
+    { provider: 't3', model: 'qwen4-35b', t3Provider: 'kaggle-qwen4', textOnly: true },
+    base,
+  )
+  assert.equal(pinned.chatUrl.href, 'https://remote.example/v1/chat/completions')
+  assert.equal(pinned.chatKey, 'remote-key')
+  assert.equal(pinned.chatTextOnly, true)
+
+  // A model id from any entry resolves to that entry.
+  const other = draftConfig({ provider: 't3', model: 'qwen4-35b' }, base)
+  assert.equal(other.chatKey, 'remote-key')
+})
+
+test('chat slot textOnly follows the flag and DeepSeek text model ids', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'skydive-t3-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const path = writeT3(directory, t3Fixture())
+  const vision = loadConfig(devNull, { T3_CONFIG: path, CHAT_BASE_URL: 'http://127.0.0.1:8001/v1', CHAT_MODEL: 'glm-5.3-flash' })
+  assert.equal(vision.chatTextOnly, false)
+  const text = loadConfig(devNull, {
+    T3_CONFIG: path,
+    CHAT_BASE_URL: 'http://127.0.0.1:8001/v1',
+    CHAT_MODEL: 'deepseek-v4.1-flash',
+  })
+  assert.equal(text.chatTextOnly, false)
+  const forced = loadConfig(devNull, {
+    T3_CONFIG: path,
+    CHAT_BASE_URL: 'http://127.0.0.1:8001/v1',
+    CHAT_MODEL: 'glm-5.3-flash',
+    CHAT_TEXT_ONLY: '1',
+  })
+  assert.equal(forced.chatTextOnly, true)
+})
+
+test('modelMenu exposes T3 model ids but never keys', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'skydive-t3-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const path = writeT3(directory, t3Fixture())
+  const config = loadConfig(devNull, { T3_CONFIG: path })
+  const menu = modelMenu(config)
+  assert.equal(menu.t3.models[0].id, 'deepai')
+  assert.deepEqual(menu.t3.models[0].models, ['glm-5.3-flash', 'deepseek-v4.1-flash'])
+  assert.equal(JSON.stringify(menu).includes('local-key'), false)
+  assert.equal(JSON.stringify(menu).includes('remote-key'), false)
+})
+
+test('countdown duration is clamped and risky clicks only auto-countdown on opt-in', () => {
+  const desktop = { ...defaults, desktop: true }
+  const plain = action({ name: 'click', x: 500, y: 500 })
+  const risky = action({ name: 'click', x: 500, y: 500, review: 'Sends a message' })
+  assert.equal(canCountdown(plain, desktop), true)
+  assert.equal(canCountdown(risky, desktop), false)
+  assert.equal(canCountdown(risky, { ...desktop, countdownRisky: true }), true)
+  assert.equal(canCountdown(plain, { ...desktop, countdown: false }), false)
+
+  assert.equal(countdownMs({ countdownMs: 2500 }), 2500)
+  assert.equal(countdownMs({ countdownMs: 10 }), 500)
+  assert.equal(countdownMs({ countdownMs: 99999 }), 10000)
+  assert.equal(countdownMs({ countdownMs: 'junk' }), 2500)
+  assert.equal(countdownMs({}, 3000), 3000)
+})
