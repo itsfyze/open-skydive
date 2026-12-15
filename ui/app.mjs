@@ -981,6 +981,7 @@ $('connection').onclick = () => {
   control.focus()
   $('modelHelp').scrollIntoView({ block: 'nearest' })
 }
+$('expand').onclick = () => showSettings()
 $('guideDesktop').onclick = () => {
   if (!native || cfg.desktop) return
   if (!settingsOpen) showSettings(true)

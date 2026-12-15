@@ -131,6 +131,9 @@ header {
   flex: none;
   -webkit-app-region: drag;
 }
+header .right {
+  margin-left: auto;
+}
 .traffic {
   display: flex;
   gap: 7px;
@@ -468,10 +471,6 @@ p {
 .logo i {
   width: 26px;
   height: 26px;
-}
-.logo:hover i:first-child,
-.logo:not(:hover) i:last-child {
-  display: none;
 }
 .logo:hover,
 #mic:not([aria-pressed='true']):hover {

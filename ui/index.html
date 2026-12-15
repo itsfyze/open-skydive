@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>Open Skydive</title>
+  <title>Updraft</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -13,16 +13,13 @@
     <div class="traffic" hidden>
       <button id="quit" title="退出"></button><button id="minimize" title="最小化"></button><button id="maximize" title="缩放"></button>
     </div>
-    <div class="brand"><i data-icon="logo"></i>Open Skydive</div>
     <div class="right">
-      <button id="language">EN</button>
-      <button id="connection"><span class="dot"></span><span id="model">本地模式</span><span id="connectLabel" hidden>连接模型</span></button>
-      <button class="outline" id="computer"><i data-icon="display"></i>控制电脑</button>
+      <button id="expand" class="icon outline" title="控制设置"><i data-icon="tune"></i></button>
     </div>
   </header>
   <section class="studio practice">
     <div class="intro">
-      <div><h1>练习画布</h1><p id="hint">一键换配色、改标题、圈出收藏。仅在这张海报上离线运行，无需 API 密钥。</p></div>
+      <p id="hint"></p>
       <div class="row intro-actions">
         <button id="clear" title="清除标注" hidden><i data-icon="eraser"></i>清除标注</button>
         <button id="runDemo" class="solid" aria-describedby="hint" hidden><i data-icon="play"></i>运行示例</button>
@@ -61,7 +58,11 @@
     <aside id="settings" hidden>
       <div class="between">
         <h2>控制设置</h2>
-        <button id="closeSettings" class="icon" title="关闭设置"><i data-icon="close"></i></button>
+        <div class="row">
+          <button id="language">EN</button>
+          <button id="connection" class="outline"><span class="dot"></span><span id="model">本地模式</span><span id="connectLabel" hidden>连接模型</span></button>
+          <button id="closeSettings" class="icon" title="关闭设置"><i data-icon="close"></i></button>
+        </div>
       </div>
       <div class="setting"><label for="target">操作范围</label>
         <select id="target"><option value="lab">练习画布</option><option value="desktop">主屏幕</option></select></div>
@@ -163,7 +164,7 @@
         <button id="leave" title="退出控制">退出 <kbd>Esc ×2</kbd></button>
       </div>
       <form id="compose">
-        <button type="button" class="logo" id="config" title="控制设置"><i data-icon="logo"></i><i data-icon="tune"></i></button>
+        <button type="button" class="logo" id="config" title="控制设置"><i data-icon="tune"></i></button>
         <input id="prompt" maxlength="2500" autocomplete="off" spellcheck="false" aria-label="发送指令" placeholder="说出或输入你想做的事…">
         <button type="button" id="mic" class="icon" title="开始说话" aria-pressed="false">
           <i data-icon="mic"></i><span class="wave" hidden><b></b><b></b><b></b><b></b><b></b></span>
@@ -183,6 +184,7 @@
     <div class="row shortcuts">
       <button id="setupVoice" hidden><i data-icon="mic"></i>设置语音</button>
       <button id="guideDesktop" hidden><i data-icon="circle"></i>试试桌面标注</button>
+      <button id="computer"><i data-icon="display"></i>控制电脑</button>
       <button id="more"><i data-icon="tune"></i>设置</button>
     </div>
   </footer>

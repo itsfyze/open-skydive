@@ -127,6 +127,8 @@ try {
     await $('#prompt').press('Enter')
     await wait('error')
     assert.equal(await $('.poster').getAttribute('data-theme'), 'forest')
+    // The language toggle lives inside the settings drawer.
+    await $('#expand').click()
     await $('#language').click()
     const otherLang = lang.startsWith('zh') ? 'en' : 'zh-CN'
     await page.waitForFunction(
