@@ -5,6 +5,7 @@ import { tmpdir, devNull } from 'node:os'
 import { join } from 'node:path'
 import { loadConfig, modelMenu, pickT3Provider, readT3Config, t3File } from '../desktop/config.mjs'
 import { draftConfig } from '../desktop/setup.mjs'
+import { planChatVision, sseToCompletion } from '../desktop/chat-vision.mjs'
 import { canCountdown, countdownMs, defaults } from '../src/session.mjs'
 import { action } from '../src/actions.mjs'
 
@@ -141,4 +142,52 @@ test('countdown duration is clamped and risky clicks only auto-countdown on opt-
   assert.equal(countdownMs({ countdownMs: 99999 }), 10000)
   assert.equal(countdownMs({ countdownMs: 'junk' }), 2500)
   assert.equal(countdownMs({}, 3000), 3000)
+})
+
+test('sseToCompletion joins streamed deltas, skips [DONE] and comments', () => {
+  const sse = [
+    ': keep-alive',
+    'data: {"choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}',
+    '',
+    'data: {"choices":[{"index":0,"delta":{"content":"he"},"finish_reason":null}]}',
+    'data: {"choices":[{"index":0,"delta":{"content":"llo"},"finish_reason":null}]}',
+    'data: [DONE]',
+    '',
+  ].join('\r\n')
+  const done = sseToCompletion(sse)
+  assert.equal(done.choices[0].message.content, 'hello')
+  assert.equal(done.choices[0].finish_reason, null)
+})
+
+test('sseToCompletion accepts array content parts and a finish reason', () => {
+  const sse =
+    'data: {"choices":[{"delta":{"content":[{"type":"text","text":"a"},{"type":"other"}]}}]}\n' +
+    'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}'
+  const done = sseToCompletion(sse)
+  assert.equal(done.choices[0].message.content, 'a')
+  assert.equal(done.choices[0].finish_reason, 'stop')
+})
+
+test('planChatVision parses an SSE answer from a proxy that streams anyway', async () => {
+  const sse =
+    'data: {"choices":[{"delta":{"content":"{\\"actions\\":[{\\"name\\":\\"wait\\",\\"ms\\":50}]}"},"finish_reason":null}]}\n' +
+    'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}'
+  let sent
+  const send = async (url, init) => {
+    sent = { url, init }
+    return {
+      ok: true,
+      headers: { get: (k) => (k.toLowerCase() === 'content-type' ? 'text/event-stream' : null) },
+      text: async () => sse,
+    }
+  }
+  const result = await planChatVision(
+    { chatUrl: 'http://127.0.0.1:8001/v1/chat/completions', chatKey: '', model: 'test' },
+    { goal: 'find then type test', config: { guide: true, instructions: '' }, memory: [], history: [], rounds: 1, controls: null },
+    'data:image/png;base64,iVBORw0KGgo=',
+    undefined,
+    send,
+  )
+  assert.equal(JSON.parse(sent.init.body).stream, false)
+  assert.deepEqual(result, [{ name: 'wait', ms: 50 }])
 })

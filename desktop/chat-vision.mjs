@@ -13,6 +13,40 @@ export function isLoopbackUrl(value) {
 
 // Generic OpenAI-compatible Chat Completions vision planner (Ollama, LM Studio,
 // OpenRouter, Qwen-VL, etc.). Empty API keys are permitted on loopback hosts only.
+// Some proxies stream an SSE answer even when stream is false, so both
+// transports parse here.
+export function sseToCompletion(text) {
+  let content = ''
+  let reason = null
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.startsWith('data:')) continue
+    const payload = line.slice(5).trim()
+    if (!payload || payload === '[DONE]') continue
+    let event
+    try {
+      event = JSON.parse(payload)
+    } catch {
+      continue
+    }
+    const choice = event?.choices?.[0]
+    const delta = choice?.delta?.content ?? choice?.message?.content
+    if (typeof delta === 'string') content += delta
+    else if (Array.isArray(delta))
+      content += delta
+        .filter((c) => c?.type === 'text' && typeof c.text === 'string')
+        .map((c) => c.text)
+        .join('')
+    if (choice?.finish_reason) reason = choice.finish_reason
+  }
+  return { choices: [{ finish_reason: reason, message: { role: 'assistant', content } }] }
+}
+
+async function readCompletion(res) {
+  const type = res.headers.get('content-type') || ''
+  if (!type.includes('text/event-stream')) return res.json()
+  return sseToCompletion(await res.text())
+}
+
 export async function planChatVision(provider, task, image, signal, send = fetch) {
   signal?.throwIfAborted()
   if (!provider?.chatUrl) throw Error('未配置兼容视觉模型地址')
@@ -29,6 +63,8 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     model: provider.model,
     temperature: 0,
     max_tokens: 1400,
+    // Proxies that default to SSE must be told not to stream.
+    stream: false,
     messages: [
       { role: 'system', content: instructions },
       {
@@ -52,13 +88,23 @@ export async function planChatVision(provider, task, image, signal, send = fetch
       redirect: 'error',
       signal: combined,
     })
-    if (res.ok) data = await res.json()
+    if (res.ok) data = await readCompletion(res)
   } catch (e) {
     signal?.throwIfAborted()
-    throw Error(e.name === 'TimeoutError' ? '模型 45 秒内没有响应' : '模型连接失败，请检查网络和基础地址')
+    throw Error(
+      e.name === 'TimeoutError'
+        ? '模型 45 秒内没有响应'
+        : '模型连接失败 (' + url.origin + (isLoopbackUrl(url) ? '，请确认模型服务正在运行' : '') + ')',
+    )
   }
   signal?.throwIfAborted()
-  if (!res.ok) throw Error('模型请求失败 (HTTP ' + res.status + ')，请检查模型名称、权限和额度')
+  if (!res.ok)
+    throw Error(
+      '模型请求失败 (HTTP ' +
+        res.status +
+        ')，请检查模型名称、权限和额度' +
+        ([400, 404, 415, 422].includes(res.status) ? '；若模型不支持截图，请勾选“纯文本模型（用本地 OCR 规划）”' : ''),
+    )
   record?.(data?.usage)
   const choice = data?.choices?.[0]
   if (choice?.finish_reason && !['stop', 'end_turn'].includes(choice.finish_reason)) {

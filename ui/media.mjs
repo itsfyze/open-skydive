@@ -71,17 +71,41 @@ export function endMic() {
   if (audioContext) audioContext.close().catch(() => {})
   audioContext = null
 }
+
+// Preferred input device. An empty value means the system default.
+const micPreference = () => localStorage.getItem('micDeviceId') || ''
+export function setMicDevice(id) {
+  if (id) localStorage.setItem('micDeviceId', id)
+  else localStorage.removeItem('micDeviceId')
+}
+export async function micDevices() {
+  const list = await navigator.mediaDevices.enumerateDevices()
+  return list
+    .filter((d) => d.kind === 'audioinput')
+    .map((d, index) => ({ id: d.deviceId, label: d.label || '', index }))
+}
+
 export async function openMic(rate) {
   const run = ++deviceRun
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      channelCount: 1,
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-    },
-    video: false,
-  })
+  const want = micPreference()
+  const base = {
+    channelCount: 1,
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+  }
+  let stream
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: want ? { ...base, deviceId: { exact: want } } : base,
+      video: false,
+    })
+  } catch (e) {
+    // A saved device can disappear. Fall back to the default instead of failing.
+    if (!want || !['OverconstrainedError', 'NotFoundError'].includes(e?.name)) throw e
+    localStorage.removeItem('micDeviceId')
+    stream = await navigator.mediaDevices.getUserMedia({ audio: base, video: false })
+  }
   if (run !== deviceRun) {
     stopTracks(stream)
     return

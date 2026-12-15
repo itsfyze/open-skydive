@@ -5,7 +5,7 @@ import { defaults, Session } from '../src/session.mjs'
 import { showReport } from './activity.mjs'
 import { icons } from './icons.mjs'
 import { anchors, bounds, canvasControls, perform, setupLab, cancelLab } from './lab.mjs'
-import { openMic, endMic, endCapture, getFrame } from './media.mjs'
+import { openMic, endMic, endCapture, getFrame, micDevices, setMicDevice } from './media.mjs'
 
 const $ = (id) => document.getElementById(id)
 const field = $('prompt')
@@ -219,6 +219,7 @@ function notice() {
   const area = desktop ? (region ? (en ? 'the selection' : '所选区域') : t('整个主屏')) : t('练习画布')
   $('quickBox').hidden = !desktop || realtime
   $('voiceBox').hidden = !native || cfg.desktop || realtime
+  $('micBox').hidden = $('voiceBox').hidden
   $('voiceNote').hidden = $('voiceBox').hidden || (caps.voice && voiceState !== 'ready')
   $('ocrBox').hidden = !desktop || (mode !== 'local' && mode !== 'gemini')
   $('regionBox').hidden = !desktop
@@ -377,6 +378,38 @@ function notice() {
   if (desktop && mode === 'local' && $('guide').checked) $('apply').textContent = t('启用桌面标注')
 }
 
+// Device labels are only revealed after the first mic grant; before that
+// enumerate returns anonymous entries, so fall back to a positional name.
+async function fillMicPicker() {
+  const pick = $('micDevice')
+  const want = localStorage.getItem('micDeviceId') || ''
+  let list = []
+  try {
+    list = await micDevices()
+  } catch {
+    list = []
+  }
+  const def = document.createElement('option')
+  def.value = ''
+  def.textContent = t('系统默认')
+  pick.replaceChildren(def)
+  let have = false
+  for (const d of list) {
+    if (d.id === want) have = true
+    const opt = document.createElement('option')
+    opt.value = d.id
+    opt.textContent = d.label || t('麦克风') + ' ' + (d.index + 1)
+    pick.append(opt)
+  }
+  if (want && !have) {
+    const kept = document.createElement('option')
+    kept.value = want
+    kept.textContent = t('已保存的麦克风')
+    pick.append(kept)
+  }
+  pick.value = have || want ? want : ''
+}
+
 function showSettings(desktop = cfg.desktop) {
   if (settingsOpen) return closeSettings()
   call('pause')
@@ -395,6 +428,7 @@ function showSettings(desktop = cfg.desktop) {
   $('settings').scrollTop = 0
   $('fastClicks').checked = cfg.fastClicks
   $('verifyGoal').checked = cfg.verifyGoal === true
+  fillMicPicker()
   notice()
 }
 function closeSettings() {
@@ -982,6 +1016,16 @@ $('connection').onclick = () => {
   $('modelHelp').scrollIntoView({ block: 'nearest' })
 }
 $('expand').onclick = () => showSettings()
+$('micDevice').onchange = () => {
+  setMicDevice($('micDevice').value)
+  // The next listen() reopens capture with the new device.
+  if (micOn) {
+    micOn = false
+    endMic()
+    call('mic', false)
+    refresh()
+  }
+}
 $('guideDesktop').onclick = () => {
   if (!native || cfg.desktop) return
   if (!settingsOpen) showSettings(true)
