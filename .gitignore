@@ -9,3 +9,5 @@ out/
 test-results/
 .playwright/
 coverage/
+
+tools/launcher-build/
