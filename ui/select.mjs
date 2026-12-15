@@ -1,7 +1,6 @@
-const zh = location.search === '?lang=zh'
 const hint = document.querySelector('p')
 const box = document.getElementById('box')
-hint.textContent = zh ? '拖动框选工作区 · 按 Esc 取消' : 'Drag to choose a workspace · Esc cancels'
+hint.textContent = 'Drag to choose a workspace · Esc cancels'
 let start
 function point(e) {
   return {
@@ -23,7 +22,7 @@ function draw(e) {
     width: region.width + 'px',
     height: region.height + 'px',
   })
-  hint.textContent = region.width + ' × ' + region.height + '    ·    ' + (zh ? '按 Esc 取消' : 'Esc cancels')
+  hint.textContent = region.width + ' × ' + region.height + '    ·    Esc cancels'
   return region
 }
 document.body.onpointerdown = (e) => {

@@ -16,15 +16,14 @@ try {
   for (const path of ['/.env', '/desktop/config.mjs', '/.git/config', '/package.json', '/%2e%2e/.env']) {
     assert.equal((await fetch(origin + path)).status, 404)
   }
-  for (const [url, lang, width, height] of [
-    [origin + '/ui/index.html', 'zh-CN', 1100, 800],
-    [standalone, 'en', 1120, 820],
-    [standalone, 'zh', 390, 844],
-    [standalone, 'en', 390, 844],
+  for (const [url, width, height] of [
+    [origin + '/ui/index.html', 1100, 800],
+    [standalone, 1120, 820],
+    [standalone, 390, 844],
   ]) {
     if (url.startsWith('file:') && !existsSync('out/open-skydive.html'))
       throw Error('Run npm run build:demo first')
-    const page = await browser.newPage({ viewport: { width, height }, locale: lang })
+    const page = await browser.newPage({ viewport: { width, height } })
     page.on('console', (m) => {
       if (m.type() === 'error') failures.push(m.text().slice(0, 150))
     })
@@ -34,11 +33,12 @@ try {
       page.waitForFunction((p) => document.querySelector('#feedback').dataset.phase === p, phase, {
         timeout: 4000,
       })
-    await page.goto(url + '?lang=' + lang)
+    await page.goto(url)
     await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'en')
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     if (process.env.SKYDIVE_SCREENSHOTS)
-      await page.screenshot({ path: process.env.SKYDIVE_SCREENSHOTS + '/ui-' + lang + width + '.png' })
+      await page.screenshot({ path: process.env.SKYDIVE_SCREENSHOTS + '/ui-' + width + '.png' })
     await $('#prompt').fill('draft')
     await $('#runDemo').click()
     await wait('done')
@@ -127,17 +127,8 @@ try {
     await $('#prompt').press('Enter')
     await wait('error')
     assert.equal(await $('.poster').getAttribute('data-theme'), 'forest')
-    // The language toggle lives inside the settings drawer.
-    await $('#expand').click()
-    await $('#language').click()
-    const otherLang = lang.startsWith('zh') ? 'en' : 'zh-CN'
-    await page.waitForFunction(
-      (l) => document.documentElement.lang === l && document.body.dataset.ready === 'yes',
-      otherLang,
-      { timeout: 5000 },
-    )
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-    console.log(lang, width, url === standalone ? 'standalone' : 'dev server', 'OK')
+    console.log(url === standalone ? 'standalone' : 'dev server', width, 'OK')
     await page.close()
   }
   assert.deepEqual(failures, [])

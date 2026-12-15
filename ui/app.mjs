@@ -1052,7 +1052,7 @@ $('computer').onclick = () => showSettings(true)
 $('crop').onclick = async () => {
   $('crop').disabled = true
   try {
-    const selected = await call('selectRegion', en ? 'en' : 'zh')
+    const selected = await call('selectRegion')
     if (selected) region = selected
     notice()
   } catch (e) {

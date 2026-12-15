@@ -333,7 +333,7 @@ function fault(reason) {
   send('error', reason)
 }
 
-async function chooseRegion(language) {
+async function chooseRegion() {
   if (selecting) return
   stopMic()
   session.takeOver()
@@ -351,7 +351,6 @@ async function chooseRegion(language) {
   }))
   restrict(picker)
   picker.setAlwaysOnTop(true, 'screen-saver')
-  const lang = language === 'zh' ? 'zh' : 'en'
   const result = Promise.withResolvers()
   function onSelect(event, region) {
     if (event.sender !== picker.webContents || event.senderFrame !== picker.webContents.mainFrame) return
@@ -380,7 +379,7 @@ async function chooseRegion(language) {
   })
   picker.webContents.on('render-process-gone', () => picker.destroy())
   try {
-    await picker.loadFile(join(root, 'ui/select.html'), { query: { lang } })
+    await picker.loadFile(join(root, 'ui/select.html'))
     if (!picker.isDestroyed()) {
       win.hide()
       picker.show()

@@ -1,6 +1,6 @@
-const requested =
-  new URLSearchParams(location.search).get('lang') || localStorage.getItem('language') || navigator.language
-export const en = !requested.toLowerCase().startsWith('zh')
+// Private fork: English only. The upstream bilingual toggle saved its choice
+// in localStorage and could flip the whole UI to Chinese by accident.
+export const en = true
 
 const translations = {
   '请提供 1 到 120 个字符的查找内容': 'Enter 1 to 120 characters to find.',
@@ -298,6 +298,7 @@ export function t(text) {
 export function localize() {
   document.documentElement.lang = en ? 'en' : 'zh-CN'
   if (en) {
+    document.documentElement.lang = 'en'
     const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
     while (it.nextNode()) {
       const node = it.currentNode,
@@ -308,19 +309,5 @@ export function localize() {
       for (const el of document.querySelectorAll('[' + attr + ']'))
         el.setAttribute(attr, t(el.getAttribute(attr)))
     }
-  }
-  const language = document.getElementById('language')
-  language.textContent = en ? '中文' : 'EN'
-  language.onclick = () => {
-    localStorage.setItem('language', en ? 'zh' : 'en')
-    if (window.sky) {
-      window.sky.call('reloadLanguage')
-      return
-    }
-    const url = new URL(location.href)
-    if (url.searchParams.has('lang')) {
-      url.searchParams.set('lang', en ? 'zh' : 'en')
-      location.replace(url)
-    } else location.reload()
   }
 }
