@@ -17,7 +17,7 @@ export class Live {
     this.voiceItems = new Map()
     this.lastStartMs = -1
     this.pendingClears = 0
-    if (!config.realtimeKey) throw Error('实时连接需要单独的 OPENAI_API_KEY')
+    if (!config.realtimeKey) throw Error('实时连接需要单独配置 OpenAI 密钥')
     this.socket = new Socket(config.realtime, {
       headers: { Authorization: 'Bearer ' + config.realtimeKey },
       handshakeTimeout: 10000,
