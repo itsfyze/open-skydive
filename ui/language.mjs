@@ -91,6 +91,7 @@ const translations = {
   '正在下载并校验语音包…': 'Downloading and verifying the speech pack…',
   本地快捷指令: 'Local shortcuts',
   离线语音: 'Offline speech',
+  可编辑的海报: 'Editable poster',
   麦克风: 'Microphone',
   '模型返回了无法解析的响应，请检查接口兼容性': 'The model returned a response that could not be parsed. Check endpoint compatibility.',
   '模型连接失败，请检查网络和服务地址': 'Could not reach the model. Check the network and endpoint.',
@@ -102,8 +103,8 @@ const translations = {
   '模型没有完成响应': 'The model did not finish its response.',
   系统默认: 'System default',
   已保存的麦克风: 'Saved microphone',
-  '未连接模型：桌面控制目前只会执行内置快捷指令。先在上方连接模型并点“应用连接”，再在模式中选择它。':
-    'No model connected: desktop control only runs built-in shortcuts. Connect a model above, click Apply connection, then select it under Mode.',
+  '未连接模型：桌面控制目前只会执行内置快捷指令。先在上方连接模型并点“使用连接”，再在模式中选择它。':
+    'No model connected: desktop control only runs built-in shortcuts. Connect a model above, click Use connection, then select it under Mode.',
   下载语音包: 'Download speech pack',
   请先退出桌面控制: 'Exit desktop control first.',
   请检查语音包路径: 'Check the speech pack path.',
