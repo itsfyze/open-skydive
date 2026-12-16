@@ -494,7 +494,7 @@ function openSpeechSetup() {
 
 async function listen() {
   if (settingsOpen || $('mic').disabled) return
-  if (!native) return report('浏览器练习页只接收文字。桌面版支持本地中英语音输入。')
+  if (!native) return report('The browser practice page accepts text only. The desktop app adds voice input.')
   if (micOn) return call('mic', false)
   if (!caps.voice && cfg.mode !== 'live') {
     if (cfg.desktop) return report('请退出桌面控制，在“设置”中下载语音包后重试。')

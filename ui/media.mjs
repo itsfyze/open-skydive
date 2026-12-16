@@ -41,7 +41,7 @@ export async function getFrame(layout) {
     const id = (active = {})
     capture = openVideo(id).catch((e) => {
       if (active === id) endCapture()
-      throw Error('无法读取屏幕，请检查“屏幕录制”权限并重启 (' + e.name + ')')
+      throw Error('Could not read the screen. Restart the app and try again (' + e.name + ')')
     })
   }
   const pending = capture

@@ -345,6 +345,7 @@ export function t(text) {
     return 'Anthropic request failed (HTTP ' + anthropic[1] + '). Check the API key, access and quota.'
   const vision = /^模型请求失败 \(HTTP (\d+)\)，请检查模型名称、权限和额度$/.exec(text)
   if (vision) return 'Model request failed (HTTP ' + vision[1] + '). Check the model ID, permissions and quota.'
+  if (text.startsWith('已完成：')) return 'Done: ' + t(text.slice(4))
   const verbs = {
     点击: 'Click',
     双击: 'Double-click',
