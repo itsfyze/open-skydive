@@ -234,6 +234,8 @@ function configure(settings) {
     (cfg.guide ? (en ? '  ·  Guide only' : '  ·  仅标注') : '')
   $('prompt').value = ''
   $('ink').replaceChildren()
+  // Configure intentionally closes the drawer; the save path reopens it
+  // right after with showSettings. Keep that order if you touch this.
   closeSettings()
   render({ phase: 'idle' })
   if (cfg.mode === 'live') {
