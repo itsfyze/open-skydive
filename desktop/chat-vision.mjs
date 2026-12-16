@@ -184,7 +184,7 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   // Chinese engine strings; the note to the model stays English.
   const planErrors = {
     '动作格式无效': 'an action had an invalid format',
-    '动作坐标或数值超出范围': 'coordinates or values were out of range: x and y are 0..1000 relative to the image, never screen pixels',
+    '动作坐标或数值超出范围': 'coordinates or values were out of range: x and y are 0..1000 relative to the image (scroll dy −1200..1200, wait ms 50..3000)',
     '未知的动作类型': 'an unknown action type was used',
     '滚动距离不能为零': 'a scroll action had a zero distance',
     '线条需要 2 到 100 个点': 'a draw action had fewer than 2 or more than 100 points',
@@ -200,7 +200,9 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     const messages = rejection
       ? [
           ...baseMessages,
-          { role: 'assistant', content: rejection.text },
+          // An empty assistant turn is legal here but some gateways 400 on
+          // it; a placeholder keeps the exchange well-formed everywhere.
+          { role: 'assistant', content: rejection.text.trim() || '(empty reply)' },
           { role: 'user', content: rejection.note },
         ]
       : baseMessages

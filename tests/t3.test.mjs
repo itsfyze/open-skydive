@@ -406,6 +406,36 @@ test('planChatVision surfaces a caller abort during the corrective round, withou
   assert.equal(calls, 2)
 })
 
+test('planChatVision gives each round a fresh 45 s budget', async () => {
+  const originalTimeout = AbortSignal.timeout
+  const budgets = []
+  AbortSignal.timeout = (ms) => {
+    budgets.push(ms)
+    return originalTimeout(ms)
+  }
+  try {
+    const replies = ['{"actions":[{"name":"click","x":1500,"y":900}]}', '{"actions":[{"name":"wait","ms":50}]}']
+    let calls = 0
+    const result = await planChatVision(
+      { chatUrl: 'http://127.0.0.1:8001/v1/chat/completions', chatKey: '', model: 'test' },
+      { goal: 'x', config: { guide: true, instructions: '' }, memory: [], history: [], rounds: 1, controls: null },
+      'data:image/png;base64,iVBORw0KGgo=',
+      undefined,
+      async () => ({
+        ok: true,
+        headers: { get: () => 'application/json' },
+        text: async () =>
+          JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: replies[calls++] } }] }),
+      }),
+    )
+    assert.deepEqual(result, [{ name: 'wait', ms: 50 }])
+    // One fresh budget per round: a shared pre-created budget would record only one.
+    assert.deepEqual(budgets, [45000, 45000])
+  } finally {
+    AbortSignal.timeout = originalTimeout
+  }
+})
+
 test('planChatVision gives up after one corrective round still fails', async () => {
   let calls = 0
   await assert.rejects(
