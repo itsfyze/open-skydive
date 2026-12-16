@@ -41,7 +41,7 @@ document.body.onpointerup = (e) => {
   const region = draw(e)
   start = null
   if (region.width < 120 || region.height < 80) {
-    hint.textContent = zh ? '请至少框选 120 × 80 的区域' : 'Select at least 120 × 80'
+    hint.textContent = 'Select at least 120 × 80'
     return
   }
   window.selection.finish(region)

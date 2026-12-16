@@ -8,6 +8,39 @@ import { anchors, bounds, canvasControls, perform, setupLab, cancelLab } from '.
 import { openMic, endMic, endCapture, getFrame, micDevices, setMicDevice } from './media.mjs'
 
 const $ = (id) => document.getElementById(id)
+
+// Surface startup failures instead of freezing silently: a rejection
+// before the boot completes leaves every control unwired, which looks
+// like "the app does nothing at all". The launcher's log captures
+// console output, so also write there.
+window.addEventListener('error', bootFailure)
+window.addEventListener('unhandledrejection', (e) => bootFailure(e.reason))
+function bootFailure(error) {
+  if (document.body.dataset.ready === 'yes') return
+  console.error('[startup]', error?.stack ?? error)
+  let note = document.getElementById('bootError')
+  if (!note) {
+    note = document.createElement('p')
+    note.id = 'bootError'
+    document.body.append(note)
+  }
+  note.textContent =
+    'Startup failed: ' + (error?.message ?? String(error)) + ' — details in %TEMP%\\open-skydive-launch.log'
+  Object.assign(note.style, {
+    position: 'fixed',
+    left: '16px',
+    right: '16px',
+    bottom: '16px',
+    margin: '0',
+    padding: '10px 14px',
+    borderRadius: '12px',
+    background: '#ffe9e9',
+    color: '#8a1f1f',
+    font: '13px/1.4 system-ui, sans-serif',
+    zIndex: 99,
+  })
+}
+
 const field = $('prompt')
 const native = window.sky
 const practiceHint = $('hint').textContent
@@ -998,6 +1031,11 @@ $('apply').onclick = async () => {
       countdownRisky: !$('countdownRiskyBox').hidden && $('countdownRisky').checked,
       verifyGoal: !$('verifyGoalBox').hidden && $('verifyGoal').checked,
     })
+    if ($('target').value === 'desktop' && choice === 'local') {
+      report(
+        t('未连接模型：桌面控制目前只会执行内置快捷指令。先在上方连接模型并点“应用连接”，再在模式中选择它。'),
+      )
+    }
   } catch (e) {
     closeSettings()
     report(e)

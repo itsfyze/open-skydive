@@ -1,6 +1,7 @@
 import { draftConfig } from './setup.mjs'
 import { GeminiLive } from './gemini-live.mjs'
 import { selectModel } from './config.mjs'
+import { sseToCompletion } from './chat-vision.mjs'
 import { ANTHROPIC_URL } from './anthropic.mjs'
 
 // Only constant result codes may cross IPC. Never echo a server body, URL or network error.
@@ -59,8 +60,12 @@ async function checkText(config, signal, send) {
       ? {
           model,
           messages: [{ role: 'user', content: prompt }],
+          // Proxies that default to SSE must be told not to stream, and
+          // reasoning models spend part of the budget before answering,
+          // so a tiny cap yields an empty reply.
+          stream: false,
+          max_tokens: 512,
           ...(deepseek || textOnly ? { thinking: { type: 'disabled' } } : {}),
-          max_tokens: 16,
         }
       : { model, input: prompt, max_output_tokens: 128, store: false }
   const headers = { 'Content-Type': 'application/json' }
@@ -95,7 +100,10 @@ async function checkText(config, signal, send) {
   try {
     result = JSON.parse(Buffer.concat(chunks).toString())
   } catch {
-    return 'invalid'
+    const raw = Buffer.concat(chunks).toString()
+    // Some proxies stream an SSE answer even when stream is false.
+    if (!raw.includes('data:')) return 'invalid'
+    result = sseToCompletion(raw)
   }
   const nonempty = (value) => typeof value === 'string' && value.trim().length > 0
   const choice = result?.choices?.[0]
@@ -109,7 +117,10 @@ async function checkText(config, signal, send) {
   const completed = anthropic
     ? Array.isArray(result?.content) && result.content.some((b) => b?.type === 'text' && nonempty(b.text))
     : chat
-      ? (choice?.finish_reason === 'stop' || (chatApi && !choice?.finish_reason)) && nonempty(chatText)
+      ? // A custom endpoint is the owner's; any nonempty reply proves it
+        // works. Strict finish rules only apply to first-party APIs.
+        (chatApi || choice?.finish_reason == null || ['stop', 'end_turn'].includes(choice.finish_reason)) &&
+        nonempty(chatText)
       : result?.status === 'completed' &&
         Array.isArray(result.output) &&
         result.output.some(

@@ -62,7 +62,8 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   const body = {
     model: provider.model,
     temperature: 0,
-    max_tokens: 1400,
+    // Room for a reasoning model to think and still emit the action JSON.
+    max_tokens: 2400,
     // Proxies that default to SSE must be told not to stream.
     stream: false,
     messages: [
@@ -107,9 +108,6 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     )
   record?.(data?.usage)
   const choice = data?.choices?.[0]
-  if (choice?.finish_reason && !['stop', 'end_turn'].includes(choice.finish_reason)) {
-    throw Error('模型没有完成响应')
-  }
   const content = choice?.message?.content
   const text = Array.isArray(content)
     ? content
@@ -118,5 +116,10 @@ export async function planChatVision(provider, task, image, signal, send = fetch
         .join('')
     : content
   if (typeof text !== 'string' || !text.trim()) throw Error('模型没有完成响应')
+  // A reasoning model can legitimately hit the token ceiling after thinking;
+  // the action parse below decides whether the truncated answer is usable.
+  if (choice?.finish_reason && !['stop', 'end_turn', 'length'].includes(choice.finish_reason)) {
+    throw Error('模型没有完成响应')
+  }
   return parseResult(text)
 }

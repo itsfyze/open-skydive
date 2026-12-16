@@ -104,7 +104,6 @@ header,
 .between,
 .row,
 .right,
-.brand,
 .intro,
 .swatches,
 #tools,
@@ -150,13 +149,6 @@ header .right {
 }
 .traffic button:last-child {
   background: #29c841;
-}
-.brand {
-  font-size: 19px;
-  font-weight: 660;
-  letter-spacing: -0.6px;
-  gap: 9px;
-  margin-right: auto;
 }
 .brand i {
   width: 28px;
@@ -1079,13 +1071,6 @@ body:not(.desktop) #status {
 }
 .desktop #ideas {
   display: none;
-}
-#language {
-  font-size: 12px;
-  color: #617087;
-}
-#language:hover {
-  color: var(--blue);
 }
 @media (max-width: 480px) {
   #connection {

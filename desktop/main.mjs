@@ -938,6 +938,11 @@ app.whenReady().then(async () => {
       app.quit()
   })
   win.webContents.on('render-process-gone', () => app.quit())
+  // The launcher captures console output, so failed page loads must be
+  // visible there instead of leaving a blank window.
+  win.webContents.on('did-fail-load', (_event, code, description, url) => {
+    console.error('[load-failed]', code, description, url)
+  })
   win.on('close', () => {
     selecting?.destroy()
     dispose()

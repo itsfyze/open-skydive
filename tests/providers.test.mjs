@@ -65,6 +65,64 @@ test('Ollama and LM Studio allow keyless loopback connections while remote hosts
   assert.equal(probed, 'text')
 })
 
+test('probe tolerates an SSE answer and a reasoning model that hits the token ceiling', async () => {
+  // A proxy that streams SSE even when stream is false was requested.
+  const sse = await probeConnection(
+    { provider: 'lmstudio', model: 'qwen2.5-vl-7b', token: '' },
+    {
+      send: async (url, init) => {
+        const body = JSON.parse(init.body)
+        assert.equal(body.stream, false)
+        assert.equal(body.max_tokens, 512)
+        return {
+          ok: true,
+          body: Readable.from([
+            Buffer.from(
+              'data: {"choices":[{"delta":{"content":"OK"},"finish_reason":null}]}\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}]}\ndata: [DONE]\n',
+            ),
+          ]),
+        }
+      },
+    },
+  )
+  assert.equal(sse, 'text')
+
+  // A reasoning model can spend the budget thinking and answer with a
+  // nonempty body after the ceiling: still a working connection.
+  const reasoning = await probeConnection(
+    { provider: 'lmstudio', model: 'glm-5.3-flash', token: '' },
+    {
+      send: async () => ({
+        ok: true,
+        body: Readable.from([
+          Buffer.from(
+            JSON.stringify({
+              choices: [{ finish_reason: 'length', message: { content: 'OK', reasoning: 'thinking...' } }],
+            }),
+          ),
+        ]),
+      }),
+    },
+  )
+  assert.equal(reasoning, 'text')
+
+  // But a reply whose content never arrived is still invalid.
+  const empty = await probeConnection(
+    { provider: 'lmstudio', model: 'glm-5.3-flash', token: '' },
+    {
+      send: async () => ({
+        ok: true,
+        body: Readable.from([
+          Buffer.from(
+            JSON.stringify({ choices: [{ finish_reason: 'length', message: { content: null, reasoning: 'x' } }] }),
+          ),
+        ]),
+      }),
+    },
+  )
+  assert.equal(empty, 'invalid')
+})
+
 test('OpenRouter and native Anthropic Claude send isolated credentials and parse actions', async () => {
   const or = draftConfig({ provider: 'openrouter', model: 'anthropic/claude-sonnet-4.5', token: 'or-secret' })
   assert.equal(modelMenu(or).chat.endpoint, 'https://openrouter.ai')
