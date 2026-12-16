@@ -36,9 +36,8 @@ test('Ollama and LM Studio allow keyless loopback connections while remote hosts
       return {
         ok: true,
         headers: { get: (k) => (k.toLowerCase() === 'content-type' ? 'application/json' : null) },
-        json: async () => ({
-          choices: [{ finish_reason: 'stop', message: { content: '{"actions":[{"name":"click","x":300,"y":400}]}' } }],
-        }),
+        text: async () =>
+          JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: '{"actions":[{"name":"click","x":300,"y":400}]}' } }] }),
       }
     },
   )

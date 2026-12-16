@@ -16,8 +16,8 @@ const $ = (id) => document.getElementById(id)
 window.addEventListener('error', bootFailure)
 window.addEventListener('unhandledrejection', (e) => bootFailure(e.reason))
 function bootFailure(error) {
-  if (document.body.dataset.ready === 'yes') return
   console.error('[startup]', error?.stack ?? error)
+  if (document.body.dataset.ready === 'yes') return
   let note = document.getElementById('bootError')
   if (!note) {
     note = document.createElement('p')

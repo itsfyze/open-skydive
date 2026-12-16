@@ -811,6 +811,11 @@ html:has(body.desktop) {
   display: flex;
   flex-direction: column;
   gap: 9px;
+  /* On short displays the window is capped at the work area; the dock
+     scrolls internally (no visible scrollbar) so nothing is unreachable. */
+  max-height: 100dvh;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 .desktop #panel {
   border-radius: 23px;
@@ -869,7 +874,7 @@ kbd {
   /* Reserve room for the panel, feedback and padding so the drawer,
      which scrolls internally, always fits inside the panel window even
      on short displays (the root scroller is hidden in desktop mode). */
-  max-height: max(300px, calc(100dvh - 280px));
+  max-height: min(540px, max(300px, calc(100dvh - 320px)));
   order: 3;
 }
 .desktop #feedback {

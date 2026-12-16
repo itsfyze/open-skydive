@@ -196,7 +196,7 @@ test('planChatVision retries a transient gateway failure and succeeds', async ()
   const ok = {
     ok: true,
     headers: { get: () => 'application/json' },
-    json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: '{"actions":[{"name":"wait","ms":50}]}' } }] }),
+    text: async () => JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: '{"actions":[{"name":"wait","ms":50}]}' } }] }),
   }
   const queue = [{ ok: false, status: 502, body: { cancel: async () => {} } }, { ok: false, status: 502, body: { cancel: async () => {} } }, ok]
   let calls = 0
@@ -239,8 +239,8 @@ test('planChatVision reports a malformed 200 as an incompatible response, withou
       undefined,
       async () => {
         calls++
-        // Real undici res.json() throws on an HTML/gateway body.
-        return { ok: true, headers: { get: () => 'application/json' }, json: async () => { throw new SyntaxError("Unexpected token '<'") } }
+        // Real undici res.text() succeeds but the body is HTML junk.
+        return { ok: true, headers: { get: () => 'application/json' }, text: async () => '<html>gateway error</html>' }
       },
     ),
     /无法解析的响应/,

@@ -43,8 +43,17 @@ export function sseToCompletion(text) {
 
 async function readCompletion(res) {
   const type = res.headers.get('content-type') || ''
-  if (!type.includes('text/event-stream')) return res.json()
-  return sseToCompletion(await res.text())
+  const raw = await res.text()
+  if (!type.includes('text/event-stream')) {
+    try {
+      return JSON.parse(raw)
+    } catch {
+      // Some proxies stream SSE while labeling it application/json.
+      if (raw.includes('data:')) return sseToCompletion(raw)
+      throw Error('模型返回了无法解析的响应，请检查接口兼容性')
+    }
+  }
+  return sseToCompletion(raw)
 }
 
 export async function planChatVision(provider, task, image, signal, send = fetch) {
@@ -131,13 +140,15 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     })
   }
   signal?.throwIfAborted()
-  if (!res.ok)
+  if (!res.ok) {
+    await res.body?.cancel()
     throw Error(
       '模型请求失败 (HTTP ' +
         res.status +
         ')，请检查模型名称、权限和额度' +
         ([400, 404, 415, 422].includes(res.status) ? '；若模型不支持截图，请勾选“纯文本模型（用本地 OCR 规划）”' : ''),
     )
+  }
   record?.(data?.usage)
   const choice = data?.choices?.[0]
   const content = choice?.message?.content
