@@ -301,6 +301,32 @@ test('planChatVision recovers an out-of-range plan on one corrective round', asy
   assert.match(bodies[1].messages[3].content, /rejected: coordinates or values were out of range/)
 })
 
+test('planChatVision recovers an empty reply on one corrective round', async () => {
+  const bodies = []
+  const replies = ['', '{"actions":[{"name":"wait","ms":50}]}']
+  let calls = 0
+  const result = await planChatVision(
+    { chatUrl: 'http://127.0.0.1:8001/v1/chat/completions', chatKey: '', model: 'test' },
+    { goal: 'x', config: { guide: true, instructions: '' }, memory: [], history: [], rounds: 1, controls: null },
+    'data:image/png;base64,iVBORw0KGgo=',
+    undefined,
+    async (_url, options) => {
+      bodies.push(JSON.parse(options.body))
+      return {
+        ok: true,
+        headers: { get: () => 'application/json' },
+        text: async () =>
+          JSON.stringify({
+            choices: [{ finish_reason: 'stop', message: { content: replies[calls++] } }],
+          }),
+      }
+    },
+  )
+  assert.equal(calls, 2)
+  assert.deepEqual(result, [{ name: 'wait', ms: 50 }])
+  assert.match(bodies[1].messages[3].content, /rejected: the reply was empty or cut off/)
+})
+
 test('planChatVision gives up after one corrective round still fails', async () => {
   let calls = 0
   await assert.rejects(

@@ -162,13 +162,9 @@ export async function planChatVision(provider, task, image, signal, send = fetch
           .map((c) => c.text)
           .join('')
       : content
-    if (typeof text !== 'string' || !text.trim()) throw Error('模型没有完成响应')
-    // A reasoning model can legitimately hit the token ceiling after thinking;
-    // the action parse below decides whether the truncated answer is usable.
-    if (choice?.finish_reason && !['stop', 'end_turn', 'length'].includes(choice.finish_reason)) {
-      throw Error('模型没有完成响应')
-    }
-    return text
+    // Empty and unfinished replies go back to the caller, which runs the
+    // corrective round instead of failing the task outright.
+    return { text: typeof text === 'string' ? text : '', finishReason: choice?.finish_reason ?? null }
   }
   const baseMessages = [
     { role: 'system', content: instructions },
@@ -193,6 +189,7 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     '线条需要 2 到 100 个点': 'a draw action had fewer than 2 or more than 100 points',
     '每次必须返回 1 到 8 个动作': 'the actions array had fewer than 1 or more than 8 items',
     '结束动作必须排在最后': 'the done action was not last',
+    '模型没有完成响应': 'the reply was empty or cut off before any JSON',
   }
   let rejection
   for (let round = 0; ; round++) {
@@ -203,8 +200,15 @@ export async function planChatVision(provider, task, image, signal, send = fetch
           { role: 'user', content: rejection.note },
         ]
       : baseMessages
-    const text = await complete(messages)
+    const { text, finishReason } = await complete(messages)
     try {
+      if (!text.trim()) throw Error('模型没有完成响应')
+      // A reasoning model can legitimately hit the token ceiling after
+      // thinking; the parse below decides whether the truncated answer
+      // is usable.
+      if (finishReason && !['stop', 'end_turn', 'length'].includes(finishReason)) {
+        throw Error('模型没有完成响应')
+      }
       return parseResult(text)
     } catch (e) {
       signal?.throwIfAborted()
