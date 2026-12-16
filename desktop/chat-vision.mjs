@@ -187,7 +187,6 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     '动作坐标或数值超出范围': 'coordinates or values were out of range: x and y are 0..1000 relative to the image, never screen pixels',
     '未知的动作类型': 'an unknown action type was used',
     '滚动距离不能为零': 'a scroll action had a zero distance',
-    '滚动距离不能为负数': 'a scroll action had a negative distance',
     '线条需要 2 到 100 个点': 'a draw action had fewer than 2 or more than 100 points',
     '每次必须返回 1 到 8 个动作': 'the actions array had fewer than 1 or more than 8 items',
     '结束动作必须排在最后': 'the done action was not last',
@@ -226,7 +225,7 @@ export async function planChatVision(provider, task, image, signal, send = fetch
         note:
           'Your previous reply was rejected: ' +
           (planErrors[e.message] || e.message) +
-          ' Reply again with ONLY valid minified JSON {"actions":[...]}. Coordinates are integers 0..1000 relative to the image, never pixel coordinates of the screen; scroll dy stays within ±1200; wait ms stays 50..3000.',
+          '. Reply again with ONLY valid minified JSON {"actions":[...]}. Coordinates are integers 0..1000 relative to the image, never pixel coordinates of the screen; scroll dy stays within ±1200 and is never zero; wait ms stays 50..3000.',
       }
     }
   }
