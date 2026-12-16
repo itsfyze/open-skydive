@@ -38,7 +38,11 @@ try {
   await p.waitForFunction(() => document.querySelector('#feedback').dataset.phase === 'done')
   assert.equal(await $('title').inputValue(), 'Golden Hour')
   assert.equal(await $('ink').locator('ellipse').count(), 1)
-  await $('guideDesktop').click()
+  // The Annotate desktop shortcut was removed; drive the settings form directly.
+  await $('expand').click()
+  await p.locator('#target').selectOption('desktop')
+  await p.locator('#mode').selectOption('local')
+  await $('guide').check()
   assert.equal(await $('mode').inputValue(), 'local')
   assert.equal(await $('guide').isChecked(), true)
   assert.equal(await $('target').inputValue(), 'desktop')
@@ -54,6 +58,8 @@ try {
     }
     await $('closeSettings').click()
   }
+  // The connection status moved into the settings drawer during the rebrand.
+  await $('expand').click()
   await $('connection').click()
   assert.equal(await $('modelHelp').evaluate((node) => node.open), true)
   await $('closeSettings').click()

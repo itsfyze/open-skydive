@@ -113,7 +113,6 @@ function refresh() {
   $('runDemo').hidden = !demo
   $('runDemo').disabled = active || micOn
   $('connectLabel').hidden = !native || cfg.mode !== 'local'
-  $('guideDesktop').hidden = !native || cfg.desktop
   $('setupVoice').hidden = !native || cfg.desktop || cfg.mode === 'live' || !!caps.voice
   $('hint').textContent = t(
     demo
@@ -1063,18 +1062,6 @@ $('micDevice').onchange = () => {
     call('mic', false)
     refresh()
   }
-}
-$('guideDesktop').onclick = () => {
-  if (!native || cfg.desktop) return
-  if (!settingsOpen) showSettings(true)
-  $('target').value = 'desktop'
-  $('mode').value = 'local'
-  $('guide').checked = true
-  $('localOcr').checked = $('fastClicks').checked = false
-  $('modelHelp').open = false
-  notice()
-  $('guide').focus()
-  $('apply').scrollIntoView({ block: 'nearest' })
 }
 $('runDemo').onclick = () => {
   if ($('runDemo').hidden || $('runDemo').disabled || cfg.desktop || cfg.mode !== 'local') return
