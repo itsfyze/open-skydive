@@ -75,105 +75,147 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   }
   const headers = { 'Content-Type': 'application/json' }
   if (key) headers.Authorization = 'Bearer ' + key
-  const body = {
-    model: provider.model,
-    temperature: 0,
-    // Room for a reasoning model to think and still emit the action JSON.
-    max_tokens: 2400,
-    // Proxies that default to SSE must be told not to stream.
-    stream: false,
-    messages: [
-      { role: 'system', content: instructions },
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: requestText(task) },
-          { type: 'image_url', image_url: { url: image } },
-        ],
-      },
-    ],
-  }
   const record = task?.activity?.request?.()
   const timeout = AbortSignal.timeout(45000)
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
-  // Planning has no side effects, so a gateway blip (502/503) or a rate
-  // limit is worth retrying instead of failing the whole task. Slow
-  // failures are not retried: the shared 45 s budget is already spent.
-  let res, data
-  for (let attempt = 1; ; attempt++) {
-    let transport
-    try {
-      res = await send(url.toString(), {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(body),
-        redirect: 'error',
-        signal: combined,
-      })
-    } catch (e) {
-      signal?.throwIfAborted()
-      if (e.name === 'TimeoutError' || attempt >= 3) {
-        if (e.name !== 'TimeoutError') console.error('[planner] request to', url.origin, 'failed:', e?.message)
-        throw Error(
-          e.name === 'TimeoutError'
-            ? '模型 45 秒内没有响应'
-            : '模型连接失败，请检查网络和服务地址',
-        )
-      }
-      transport = e
+  // One model completion with the transport retry loop. Planning has no
+  // side effects, so a gateway blip (502/503) or a rate limit is worth
+  // retrying instead of failing the whole task. Slow failures are not
+  // retried: the shared 45 s budget is already spent.
+  const complete = async (messages) => {
+    const body = {
+      model: provider.model,
+      temperature: 0,
+      // Room for a reasoning model to think and still emit the action JSON.
+      max_tokens: 2400,
+      // Proxies that default to SSE must be told not to stream.
+      stream: false,
+      messages,
     }
-    if (!transport) {
-      if (!res.ok) {
-        if (attempt >= 3 || ![429, 500, 502, 503, 504].includes(res.status)) break
-        await res.body?.cancel()
-      } else {
-        try {
-          data = await readCompletion(res)
-        } catch (e) {
-          signal?.throwIfAborted()
-          // A stalled body read is a transport outcome, not a parse failure.
-          if (e?.name === 'TimeoutError') throw Error('模型 45 秒内没有响应')
-          if (e?.name === 'AbortError') throw e
-          throw Error('模型返回了无法解析的响应，请检查接口兼容性')
+    let res, data
+    for (let attempt = 1; ; attempt++) {
+      let transport
+      try {
+        res = await send(url.toString(), {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(body),
+          redirect: 'error',
+          signal: combined,
+        })
+      } catch (e) {
+        signal?.throwIfAborted()
+        if (e.name === 'TimeoutError' || attempt >= 3) {
+          if (e.name !== 'TimeoutError') console.error('[planner] request to', url.origin, 'failed:', e?.message)
+          throw Error(
+            e.name === 'TimeoutError'
+              ? '模型 45 秒内没有响应'
+              : '模型连接失败，请检查网络和服务地址',
+          )
         }
-        break
+        transport = e
       }
+      if (!transport) {
+        if (!res.ok) {
+          if (attempt >= 3 || ![429, 500, 502, 503, 504].includes(res.status)) break
+          await res.body?.cancel()
+        } else {
+          try {
+            data = await readCompletion(res)
+          } catch (e) {
+            signal?.throwIfAborted()
+            // A stalled body read is a transport outcome, not a parse failure.
+            if (e?.name === 'TimeoutError') throw Error('模型 45 秒内没有响应')
+            if (e?.name === 'AbortError') throw e
+            throw Error('模型返回了无法解析的响应，请检查接口兼容性')
+          }
+          break
+        }
+      }
+      signal?.throwIfAborted()
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 1200 * attempt)
+        signal?.addEventListener('abort', () => {
+          clearTimeout(timer)
+          resolve()
+        }, { once: true })
+      })
     }
     signal?.throwIfAborted()
-    await new Promise((resolve) => {
-      const timer = setTimeout(resolve, 1200 * attempt)
-      signal?.addEventListener('abort', () => {
-        clearTimeout(timer)
-        resolve()
-      }, { once: true })
-    })
+    if (!res.ok) {
+      await res.body?.cancel()
+      console.error('[planner] HTTP', res.status, 'from', url.origin)
+      throw Error(
+        [401, 403].includes(res.status)
+          ? '模型请求失败，请检查密钥和模型访问权限'
+          : [400, 404, 415, 422].includes(res.status)
+            ? '模型拒绝了请求，若模型不支持截图，请改用纯文本模型（本地 OCR 规划）'
+            : '模型请求失败，请检查模型名称、权限和额度',
+      )
+    }
+    record?.(data?.usage)
+    const choice = data?.choices?.[0]
+    const content = choice?.message?.content
+    const text = Array.isArray(content)
+      ? content
+          .filter((c) => c?.type === 'text' && typeof c.text === 'string')
+          .map((c) => c.text)
+          .join('')
+      : content
+    if (typeof text !== 'string' || !text.trim()) throw Error('模型没有完成响应')
+    // A reasoning model can legitimately hit the token ceiling after thinking;
+    // the action parse below decides whether the truncated answer is usable.
+    if (choice?.finish_reason && !['stop', 'end_turn', 'length'].includes(choice.finish_reason)) {
+      throw Error('模型没有完成响应')
+    }
+    return text
   }
-  signal?.throwIfAborted()
-  if (!res.ok) {
-    await res.body?.cancel()
-    console.error('[planner] HTTP', res.status, 'from', url.origin)
-    throw Error(
-      [401, 403].includes(res.status)
-        ? '模型请求失败，请检查密钥和模型访问权限'
-        : [400, 404, 415, 422].includes(res.status)
-          ? '模型拒绝了请求，若模型不支持截图，请改用纯文本模型（本地 OCR 规划）'
-          : '模型请求失败，请检查模型名称、权限和额度',
-    )
+  const baseMessages = [
+    { role: 'system', content: instructions },
+    {
+      role: 'user',
+      content: [
+        { type: 'text', text: requestText(task) },
+        { type: 'image_url', image_url: { url: image } },
+      ],
+    },
+  ]
+  // A rejected plan is not fatal: models answer in pixels or malformed
+  // JSON. One corrective round with the rejection as feedback usually
+  // recovers the task without user intervention. Validation messages are
+  // Chinese engine strings; the note to the model stays English.
+  const planErrors = {
+    '动作格式无效': 'an action had an invalid format',
+    '动作坐标或数值超出范围': 'coordinates or values were out of range: x and y are 0..1000 relative to the image, never screen pixels',
+    '未知的动作类型': 'an unknown action type was used',
+    '滚动距离不能为零': 'a scroll action had a zero distance',
+    '滚动距离不能为负数': 'a scroll action had a negative distance',
+    '线条需要 2 到 100 个点': 'a draw action had fewer than 2 or more than 100 points',
+    '每次必须返回 1 到 8 个动作': 'the actions array had fewer than 1 or more than 8 items',
+    '结束动作必须排在最后': 'the done action was not last',
   }
-  record?.(data?.usage)
-  const choice = data?.choices?.[0]
-  const content = choice?.message?.content
-  const text = Array.isArray(content)
-    ? content
-        .filter((c) => c?.type === 'text' && typeof c.text === 'string')
-        .map((c) => c.text)
-        .join('')
-    : content
-  if (typeof text !== 'string' || !text.trim()) throw Error('模型没有完成响应')
-  // A reasoning model can legitimately hit the token ceiling after thinking;
-  // the action parse below decides whether the truncated answer is usable.
-  if (choice?.finish_reason && !['stop', 'end_turn', 'length'].includes(choice.finish_reason)) {
-    throw Error('模型没有完成响应')
+  let rejection
+  for (let round = 0; ; round++) {
+    const messages = rejection
+      ? [
+          ...baseMessages,
+          { role: 'assistant', content: rejection.text },
+          { role: 'user', content: rejection.note },
+        ]
+      : baseMessages
+    const text = await complete(messages)
+    try {
+      return parseResult(text)
+    } catch (e) {
+      signal?.throwIfAborted()
+      if (rejection || combined.aborted) throw e
+      rejection = {
+        text,
+        note:
+          'Your previous reply was rejected: ' +
+          (planErrors[e.message] || e.message) +
+          ' Reply again with ONLY valid minified JSON {"actions":[...]}. Coordinates are integers 0..1000 relative to the image, never pixel coordinates of the screen; scroll dy stays within ±1200; wait ms stays 50..3000.',
+      }
+    }
   }
-  return parseResult(text)
 }

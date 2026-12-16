@@ -267,3 +267,61 @@ test('planChatVision reports a stalled response body as a timeout, without retry
   )
   assert.equal(calls, 1)
 })
+
+test('planChatVision recovers an out-of-range plan on one corrective round', async () => {
+  const bodies = []
+  const replies = [
+    // First answer uses raw screen pixels: x=1500 is outside 0..1000.
+    '{"actions":[{"name":"click","x":1500,"y":900}]}',
+    '{"actions":[{"name":"click","x":500,"y":320}]}',
+  ]
+  let calls = 0
+  const result = await planChatVision(
+    { chatUrl: 'http://127.0.0.1:8001/v1/chat/completions', chatKey: '', model: 'test' },
+    { goal: 'x', config: { guide: true, instructions: '' }, memory: [], history: [], rounds: 1, controls: null },
+    'data:image/png;base64,iVBORw0KGgo=',
+    undefined,
+    async (_url, options) => {
+      bodies.push(JSON.parse(options.body))
+      return {
+        ok: true,
+        headers: { get: () => 'application/json' },
+        text: async () =>
+          JSON.stringify({
+            choices: [{ finish_reason: 'stop', message: { content: replies[calls++] } }],
+          }),
+      }
+    },
+  )
+  assert.equal(calls, 2)
+  assert.deepEqual(result, [{ name: 'click', x: 500, y: 320 }])
+  // The corrective round echoes the rejected reply and appends the note.
+  assert.equal(bodies[1].messages.length, 4)
+  assert.equal(bodies[1].messages[2].content, replies[0])
+  assert.match(bodies[1].messages[3].content, /rejected: coordinates or values were out of range/)
+})
+
+test('planChatVision gives up after one corrective round still fails', async () => {
+  let calls = 0
+  await assert.rejects(
+    planChatVision(
+      { chatUrl: 'http://127.0.0.1:8001/v1/chat/completions', chatKey: '', model: 'test' },
+      { goal: 'x', config: { guide: true, instructions: '' }, memory: [], history: [], rounds: 1, controls: null },
+      'data:image/png;base64,iVBORw0KGgo=',
+      undefined,
+      async () => {
+        calls++
+        return {
+          ok: true,
+          headers: { get: () => 'application/json' },
+          text: async () =>
+            JSON.stringify({
+              choices: [{ finish_reason: 'stop', message: { content: '{"actions":[{"name":"click","x":1500,"y":900}]}' } }],
+            }),
+        }
+      },
+    ),
+    /超出范围/,
+  )
+  assert.equal(calls, 2)
+})
