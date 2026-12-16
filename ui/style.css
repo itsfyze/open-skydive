@@ -864,6 +864,9 @@ kbd {
   position: static;
   transform: none;
   width: 100%;
+  /* The dock is a flex column: without this, a clamped window squeezes
+     the drawer or approval card instead of the window growing. */
+  flex: none;
   box-shadow:
     0 2px 9px #13244521,
     0 0 0 1px #0e141f14;

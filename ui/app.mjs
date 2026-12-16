@@ -619,12 +619,19 @@ if (native) {
   }
   hints.push(en ? 'Double Esc to exit' : '双按 Esc 退出')
   $('help').textContent = hints.join('   ·   ')
-  new ResizeObserver(() => {
+  // Watch the dock and each child: opening settings or growing feedback
+  // changes a child even while the dock's own box is clamped by the
+  // window, and only a size change re-reports the needed height.
+  const dock = $('dock')
+  const reportLayout = () => {
     // scrollHeight reports the full content height even while the dock
     // is clamped by the panel window, so the window can grow to the
     // work-area limit instead of being stuck at its initial size.
-    if (cfg.desktop) call('layout', Math.max($('dock').offsetHeight, $('dock').scrollHeight))
-  }).observe($('dock'))
+    if (cfg.desktop) call('layout', Math.max(dock.offsetHeight, dock.scrollHeight))
+  }
+  const layoutObserver = new ResizeObserver(reportLayout)
+  layoutObserver.observe(dock)
+  for (const child of dock.children) layoutObserver.observe(child)
 } else {
   $('computer').hidden = true
   $('mic').hidden = true

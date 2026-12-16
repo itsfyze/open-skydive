@@ -131,6 +131,31 @@ try {
     console.log(url === standalone ? 'standalone' : 'dev server', width, 'OK')
     await page.close()
   }
+  // Desktop-panel regression: at the panel's initial 144px height the
+  // settings drawer must keep its floor height (flex: none) instead of
+  // being squeezed by the clamped dock.
+  {
+    const page = await browser.newPage({ viewport: { width: 510, height: 144 } })
+    const $ = (selector) => page.locator(selector)
+    await page.goto(standalone)
+    await page.waitForSelector('body[data-ready=yes]')
+    await page.evaluate(() => document.body.classList.add('desktop'))
+    // Desktop mode hides the header; the composer's settings button opens the drawer.
+    await $('#config').click()
+    const drawerHeight = await page.evaluate(() => document.getElementById('settings').offsetHeight)
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('settings')).flex), '0 0 auto')
+    assert.equal(
+      await page.evaluate(() => {
+        const drawer = document.getElementById('settings').getBoundingClientRect()
+        const dock = document.getElementById('dock')
+        return drawer.top >= 0 && drawer.height <= dock.scrollHeight && dock.contains(document.getElementById('apply'))
+      }),
+      true,
+    )
+    assert.equal(drawerHeight >= 250, true)
+    console.log('desktop drawer at 144px window OK (drawer ' + drawerHeight + 'px)')
+    await page.close()
+  }
   assert.deepEqual(failures, [])
 } finally {
   await browser.close()
