@@ -228,3 +228,22 @@ test('planChatVision stops after three attempts and reports the last HTTP status
   )
   assert.equal(calls, 3)
 })
+
+test('planChatVision reports a malformed 200 as an incompatible response, without retrying', async () => {
+  let calls = 0
+  await assert.rejects(
+    planChatVision(
+      { chatUrl: 'http://127.0.0.1:8001/v1/chat/completions', chatKey: '', model: 'test' },
+      { goal: 'x', config: { guide: true, instructions: '' }, memory: [], history: [], rounds: 1, controls: null },
+      'data:image/png;base64,iVBORw0KGgo=',
+      undefined,
+      async () => {
+        calls++
+        // Real undici res.json() throws on an HTML/gateway body.
+        return { ok: true, headers: { get: () => 'application/json' }, json: async () => { throw new SyntaxError("Unexpected token '<'") } }
+      },
+    ),
+    /无法解析的响应/,
+  )
+  assert.equal(calls, 1)
+})

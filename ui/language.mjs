@@ -93,6 +93,7 @@ const translations = {
   本地快捷指令: 'Local shortcuts',
   离线语音: 'Offline speech',
   麦克风: 'Microphone',
+  '模型返回了无法解析的响应，请检查接口兼容性': 'The model returned a response that could not be parsed. Check endpoint compatibility.',
   系统默认: 'System default',
   已保存的麦克风: 'Saved microphone',
   '未连接模型：桌面控制目前只会执行内置快捷指令。先在上方连接模型并点“应用连接”，再在模式中选择它。':

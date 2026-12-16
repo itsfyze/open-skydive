@@ -85,6 +85,7 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   // failures are not retried: the shared 45 s budget is already spent.
   let res, data
   for (let attempt = 1; ; attempt++) {
+    let transport
     try {
       res = await send(url.toString(), {
         method: 'POST',
@@ -93,12 +94,6 @@ export async function planChatVision(provider, task, image, signal, send = fetch
         redirect: 'error',
         signal: combined,
       })
-      if (res.ok) {
-        data = await readCompletion(res)
-        break
-      }
-      if (attempt >= 3 || ![429, 500, 502, 503, 504].includes(res.status)) break
-      await res.body?.cancel()
     } catch (e) {
       signal?.throwIfAborted()
       if (e.name === 'TimeoutError' || attempt >= 3) {
@@ -108,9 +103,25 @@ export async function planChatVision(provider, task, image, signal, send = fetch
             : '模型连接失败 (' + url.origin + (isLoopbackUrl(url) ? '，请确认模型服务正在运行' : '') + ')',
         )
       }
+      transport = e
+    }
+    if (!transport) {
+      if (!res.ok) {
+        if (attempt >= 3 || ![429, 500, 502, 503, 504].includes(res.status)) break
+        await res.body?.cancel()
+      } else {
+        try {
+          data = await readCompletion(res)
+        } catch {
+          signal?.throwIfAborted()
+          // A malformed 200 is not a transport problem: retrying cannot
+          // fix it and it must not be reported as a connection failure.
+          throw Error('模型返回了无法解析的响应，请检查接口兼容性')
+        }
+        break
+      }
     }
     signal?.throwIfAborted()
-    if (combined.aborted) signal?.throwIfAborted()
     await new Promise((resolve) => {
       const timer = setTimeout(resolve, 1200 * attempt)
       signal?.addEventListener('abort', () => {

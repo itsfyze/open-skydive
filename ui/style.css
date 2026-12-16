@@ -866,7 +866,10 @@ kbd {
     0 0 0 1px #0e141f14;
 }
 .desktop #settings {
-  max-height: 540px;
+  /* Reserve room for the panel, feedback and padding so the drawer,
+     which scrolls internally, always fits inside the panel window even
+     on short displays (the root scroller is hidden in desktop mode). */
+  max-height: max(300px, calc(100dvh - 280px));
   order: 3;
 }
 .desktop #feedback {
