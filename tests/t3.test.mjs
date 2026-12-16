@@ -191,3 +191,40 @@ test('planChatVision parses an SSE answer from a proxy that streams anyway', asy
   assert.equal(JSON.parse(sent.init.body).stream, false)
   assert.deepEqual(result, [{ name: 'wait', ms: 50 }])
 })
+
+test('planChatVision retries a transient gateway failure and succeeds', async () => {
+  const ok = {
+    ok: true,
+    headers: { get: () => 'application/json' },
+    json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: '{"actions":[{"name":"wait","ms":50}]}' } }] }),
+  }
+  const queue = [{ ok: false, status: 502, body: { cancel: async () => {} } }, { ok: false, status: 502, body: { cancel: async () => {} } }, ok]
+  let calls = 0
+  const result = await planChatVision(
+    { chatUrl: 'http://127.0.0.1:8001/v1/chat/completions', chatKey: '', model: 'test' },
+    { goal: 'x', config: { guide: true, instructions: '' }, memory: [], history: [], rounds: 1, controls: null },
+    'data:image/png;base64,iVBORw0KGgo=',
+    undefined,
+    async () => queue[calls++],
+  )
+  assert.equal(calls, 3)
+  assert.deepEqual(result, [{ name: 'wait', ms: 50 }])
+})
+
+test('planChatVision stops after three attempts and reports the last HTTP status', async () => {
+  let calls = 0
+  await assert.rejects(
+    planChatVision(
+      { chatUrl: 'http://127.0.0.1:8001/v1/chat/completions', chatKey: '', model: 'test' },
+      { goal: 'x', config: { guide: true, instructions: '' }, memory: [], history: [], rounds: 1, controls: null },
+      'data:image/png;base64,iVBORw0KGgo=',
+      undefined,
+      async () => {
+        calls++
+        return { ok: false, status: 502, body: { cancel: async () => {} } }
+      },
+    ),
+    /HTTP 502/,
+  )
+  assert.equal(calls, 3)
+})

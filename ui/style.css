@@ -790,6 +790,12 @@ input[type='checkbox'] {
 .desktop .studio {
   display: none;
 }
+/* The desktop panel window spans the screen while the visible card is
+   sized by the layout IPC. A few stray pixels of overflow used to show
+   a scrollbar strip on the right screen edge. */
+html:has(body.desktop) {
+  overflow: hidden;
+}
 .desktop main {
   display: block;
   height: auto;

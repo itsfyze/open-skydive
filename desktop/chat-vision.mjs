@@ -80,23 +80,44 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   const record = task?.activity?.request?.()
   const timeout = AbortSignal.timeout(45000)
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
+  // Planning has no side effects, so a gateway blip (502/503) or a rate
+  // limit is worth retrying instead of failing the whole task. Slow
+  // failures are not retried: the shared 45 s budget is already spent.
   let res, data
-  try {
-    res = await send(url.toString(), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-      redirect: 'error',
-      signal: combined,
-    })
-    if (res.ok) data = await readCompletion(res)
-  } catch (e) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      res = await send(url.toString(), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+        redirect: 'error',
+        signal: combined,
+      })
+      if (res.ok) {
+        data = await readCompletion(res)
+        break
+      }
+      if (attempt >= 3 || ![429, 500, 502, 503, 504].includes(res.status)) break
+      await res.body?.cancel()
+    } catch (e) {
+      signal?.throwIfAborted()
+      if (e.name === 'TimeoutError' || attempt >= 3) {
+        throw Error(
+          e.name === 'TimeoutError'
+            ? '模型 45 秒内没有响应'
+            : '模型连接失败 (' + url.origin + (isLoopbackUrl(url) ? '，请确认模型服务正在运行' : '') + ')',
+        )
+      }
+    }
     signal?.throwIfAborted()
-    throw Error(
-      e.name === 'TimeoutError'
-        ? '模型 45 秒内没有响应'
-        : '模型连接失败 (' + url.origin + (isLoopbackUrl(url) ? '，请确认模型服务正在运行' : '') + ')',
-    )
+    if (combined.aborted) signal?.throwIfAborted()
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 1200 * attempt)
+      signal?.addEventListener('abort', () => {
+        clearTimeout(timer)
+        resolve()
+      }, { once: true })
+    })
   }
   signal?.throwIfAborted()
   if (!res.ok)
