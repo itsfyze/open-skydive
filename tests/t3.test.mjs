@@ -327,6 +327,85 @@ test('planChatVision recovers an empty reply on one corrective round', async () 
   assert.match(bodies[1].messages[3].content, /rejected: the reply was empty or cut off/)
 })
 
+test('planChatVision recovers invalid JSON on one corrective round', async () => {
+  const bodies = []
+  const replies = ['I clicked the thing for you.', '{"actions":[{"name":"wait","ms":50}]}']
+  let calls = 0
+  const result = await planChatVision(
+    { chatUrl: 'http://127.0.0.1:8001/v1/chat/completions', chatKey: '', model: 'test' },
+    { goal: 'x', config: { guide: true, instructions: '' }, memory: [], history: [], rounds: 1, controls: null },
+    'data:image/png;base64,iVBORw0KGgo=',
+    undefined,
+    async (_url, options) => {
+      bodies.push(JSON.parse(options.body))
+      return {
+        ok: true,
+        headers: { get: () => 'application/json' },
+        text: async () =>
+          JSON.stringify({
+            choices: [{ finish_reason: 'stop', message: { content: replies[calls++] } }],
+          }),
+      }
+    },
+  )
+  assert.equal(calls, 2)
+  assert.deepEqual(result, [{ name: 'wait', ms: 50 }])
+  assert.match(bodies[1].messages[3].content, /rejected: the reply was not valid JSON/)
+})
+
+test('planChatVision retries a 429 inside the corrective round', async () => {
+  const replies = ['{"actions":[{"name":"click","x":1500,"y":900}]}', null, '{"actions":[{"name":"wait","ms":50}]}']
+  let calls = 0
+  const result = await planChatVision(
+    { chatUrl: 'http://127.0.0.1:8001/v1/chat/completions', chatKey: '', model: 'test' },
+    { goal: 'x', config: { guide: true, instructions: '' }, memory: [], history: [], rounds: 1, controls: null },
+    'data:image/png;base64,iVBORw0KGgo=',
+    undefined,
+    async () => {
+      const reply = replies[calls++]
+      if (reply === null) return { ok: false, status: 429, body: { cancel: async () => {} } }
+      return {
+        ok: true,
+        headers: { get: () => 'application/json' },
+        text: async () => JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: reply } }] }),
+      }
+    },
+  )
+  assert.equal(calls, 3)
+  assert.deepEqual(result, [{ name: 'wait', ms: 50 }])
+})
+
+test('planChatVision surfaces a caller abort during the corrective round, without a third call', async () => {
+  const controller = new AbortController()
+  const replies = ['{"actions":[{"name":"click","x":1500,"y":900}]}']
+  let calls = 0
+  await assert.rejects(
+    planChatVision(
+      { chatUrl: 'http://127.0.0.1:8001/v1/chat/completions', chatKey: '', model: 'test' },
+      { goal: 'x', config: { guide: true, instructions: '' }, memory: [], history: [], rounds: 1, controls: null },
+      'data:image/png;base64,iVBORw0KGgo=',
+      controller.signal,
+      async () => {
+        calls++
+        if (calls === 2) {
+          controller.abort()
+          const abort = new Error('The operation was aborted')
+          abort.name = 'AbortError'
+          throw abort
+        }
+        return {
+          ok: true,
+          headers: { get: () => 'application/json' },
+          text: async () =>
+            JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: replies[0] } }] }),
+        }
+      },
+    ),
+    (e) => e.name === 'AbortError',
+  )
+  assert.equal(calls, 2)
+})
+
 test('planChatVision gives up after one corrective round still fails', async () => {
   let calls = 0
   await assert.rejects(

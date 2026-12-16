@@ -76,13 +76,15 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   const headers = { 'Content-Type': 'application/json' }
   if (key) headers.Authorization = 'Bearer ' + key
   const record = task?.activity?.request?.()
-  const timeout = AbortSignal.timeout(45000)
-  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
   // One model completion with the transport retry loop. Planning has no
   // side effects, so a gateway blip (502/503) or a rate limit is worth
   // retrying instead of failing the whole task. Slow failures are not
   // retried: the shared 45 s budget is already spent.
   const complete = async (messages) => {
+    // Each round gets its own 45 s budget: a slow first answer must not
+    // leave the corrective round with a sliver of the deadline.
+    const timeout = AbortSignal.timeout(45000)
+    const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
     const body = {
       model: provider.model,
       temperature: 0,
@@ -190,6 +192,9 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     '每次必须返回 1 到 8 个动作': 'the actions array had fewer than 1 or more than 8 items',
     '结束动作必须排在最后': 'the done action was not last',
     '模型没有完成响应': 'the reply was empty or cut off before any JSON',
+    '模型没有返回有效的 JSON 动作，已停止': 'the reply was not valid JSON in the required format',
+    '文字为空、过长或含有控制字符': 'the text to type was empty, too long or contained control characters',
+    '不支持这个按键组合': 'the key combination is not supported',
   }
   let rejection
   for (let round = 0; ; round++) {
@@ -212,7 +217,10 @@ export async function planChatVision(provider, task, image, signal, send = fetch
       return parseResult(text)
     } catch (e) {
       signal?.throwIfAborted()
-      if (rejection || combined.aborted) throw e
+      // A round-1 timeout already threw out of complete(); a caller abort
+      // was rethrown above. Any remaining round-1 failure is model
+      // behavior, so run the corrective round.
+      if (rejection) throw e
       rejection = {
         text,
         note:
