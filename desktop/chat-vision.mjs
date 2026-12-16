@@ -129,10 +129,11 @@ export async function planChatVision(provider, task, image, signal, send = fetch
       } else {
         try {
           data = await readCompletion(res)
-        } catch {
+        } catch (e) {
           signal?.throwIfAborted()
-          // A malformed 200 is not a transport problem: retrying cannot
-          // fix it and it must not be reported as a connection failure.
+          // A stalled body read is a transport outcome, not a parse failure.
+          if (e?.name === 'TimeoutError') throw Error('模型 45 秒内没有响应')
+          if (e?.name === 'AbortError') throw e
           throw Error('模型返回了无法解析的响应，请检查接口兼容性')
         }
         break

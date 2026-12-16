@@ -247,3 +247,23 @@ test('planChatVision reports a malformed 200 as an incompatible response, withou
   )
   assert.equal(calls, 1)
 })
+
+test('planChatVision reports a stalled response body as a timeout, without retrying', async () => {
+  let calls = 0
+  await assert.rejects(
+    planChatVision(
+      { chatUrl: 'http://127.0.0.1:8001/v1/chat/completions', chatKey: '', model: 'test' },
+      { goal: 'x', config: { guide: true, instructions: '' }, memory: [], history: [], rounds: 1, controls: null },
+      'data:image/png;base64,iVBORw0KGgo=',
+      undefined,
+      async () => {
+        calls++
+        const stalled = new Error('The operation was aborted due to timeout')
+        stalled.name = 'TimeoutError'
+        throw stalled
+      },
+    ),
+    /模型 45 秒内没有响应/,
+  )
+  assert.equal(calls, 1)
+})
