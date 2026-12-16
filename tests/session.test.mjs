@@ -145,8 +145,27 @@ test('colored arrows keep both endpoints, quoted titles and the whole-command gu
   }
 })
 
-test('old inference cannot act after steering even if it ignores abort', async () => {
-  const slow = Promise.withResolvers()
+test('a transient planner failure retries the round instead of ending the task', async () => {
+  let plans = 0
+  const { session, states } = harness(
+    {
+      plan: async () => {
+        plans++
+        if (plans === 1) throw Error('模型桥接暂时连不上上游传输（服务过忙或未登录），稍等片刻再试')
+        return [done]
+      },
+    },
+    { mode: 'vision', quick: false },
+  )
+  await session.submit('open the start menu')
+  assert.equal(plans, 2)
+  assert.equal(session.state.phase, 'done')
+  assert.equal(session.state.text, 'OK')
+  // The retry status reached the panel so the pause is visible.
+  assert.equal(states.some((s) => s.phase === 'thinking' && /^重试规划：/.test(s.text ?? '')), true)
+})
+
+test('old inference cannot act after steering even if it ignores abort', async () => {  const slow = Promise.withResolvers()
   const { session, actions } = harness(
     { plan: ({ goal }) => (goal === 'slow' ? slow.promise : [done]) },
     { mode: 'vision' },

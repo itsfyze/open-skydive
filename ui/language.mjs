@@ -331,6 +331,8 @@ const translations = {
   "无法生成系统事件": "Could not post system events.",
   "不支持的 Mac 按键": "Unsupported Mac key.",
   "实时连接需要单独配置 OpenAI 密钥": "The realtime connection needs its own OpenAI key.",
+  "模型桥接暂时连不上上游传输（服务过忙或未登录），稍等片刻再试": "The model bridge cannot reach its upstream right now (busy or signed out). Wait a moment, then try again.",
+  "模型请求被限流，请稍等片刻再试": "The model rate limit was hit. Wait a moment, then try again.",
 }
 export function t(text) {
   if (!en || !text) return text
@@ -346,6 +348,7 @@ export function t(text) {
   const vision = /^模型请求失败 \(HTTP (\d+)\)，请检查模型名称、权限和额度$/.exec(text)
   if (vision) return 'Model request failed (HTTP ' + vision[1] + '). Check the model ID, permissions and quota.'
   if (text.startsWith('已完成：')) return 'Done: ' + t(text.slice(4))
+  if (text.startsWith('重试规划：')) return 'Retrying — ' + t(text.slice(5))
   const verbs = {
     点击: 'Click',
     双击: 'Double-click',

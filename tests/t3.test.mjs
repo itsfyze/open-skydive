@@ -224,7 +224,7 @@ test('planChatVision stops after three attempts and reports the last HTTP status
         return { ok: false, status: 502, body: { cancel: async () => {} } }
       },
     ),
-    /模型请求失败，请检查模型名称、权限和额度/,
+    /模型桥接暂时连不上上游传输/,
   )
   assert.equal(calls, 3)
 })

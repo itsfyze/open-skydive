@@ -124,10 +124,25 @@ function oneInteraction(batch) {
   return batch.slice(0, end)
 }
 
+// Planning is side-effect-free. The local model bridge can temporarily
+// fail under concurrent load (its upstream transport saturates); pause
+// and retry the round instead of ending the whole task.
+async function planWithRetry(host, task, config, memory, signal, update) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await modelPlan(host, task, config, memory, signal)
+    } catch (e) {
+      signal.throwIfAborted()
+      if (attempt >= 3) throw e
+      update('thinking', '重试规划：' + e.message)
+      await delay(3000 * attempt, signal)
+    }
+  }
+}
+
 // One local digest per observation. Neither the digest nor a previous frame
 // is serialized into the provider request, activity report or chat history.
-async function modelPlan(host, task, config, memory, signal) {
-  const { goal, history, rounds, activity, voice, before } = task
+async function modelPlan(host, task, config, memory, signal) {  const { goal, history, rounds, activity, voice, before } = task
   let frame
   let adaptive = false
   let focus = config.desktop && !config.guide ? host.focusToken?.() : undefined
@@ -405,7 +420,7 @@ export class Session {
             quick ??
             (task.local
               ? planLocal(task.goal, this.host.anchors?.())
-              : await modelPlan(this.host, task, cfg, this.memory, signal))
+              : await planWithRetry(this.host, task, cfg, this.memory, signal, (phase, text) => this.update(phase, text)))
           signal.throwIfAborted()
           task.pending = next
           if (!task.pending.length) throw Error('没有可执行的动作')

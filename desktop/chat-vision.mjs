@@ -145,8 +145,18 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     }
     signal?.throwIfAborted()
     if (!res.ok) {
-      await res.body?.cancel()
-      console.error('[planner] HTTP', res.status, 'from', url.origin)
+      // The bridge returns a small JSON error body naming the real cause
+      // (e.g. bridge_upstream_unreachable). Read it for the log, cancel
+      // the rest, and map status classes to honest advice.
+      const detail = typeof res.text === 'function' ? await res.text().catch(() => '') : ''
+      await res.body?.cancel().catch(() => {})
+      console.error('[planner] HTTP', res.status, 'from', url.origin, '-', detail.replace(/\s+/g, ' ').slice(0, 300))
+      if ([502, 503, 504].includes(res.status)) {
+        throw Error('模型桥接暂时连不上上游传输（服务过忙或未登录），稍等片刻再试')
+      }
+      if (res.status === 429) {
+        throw Error('模型请求被限流，请稍等片刻再试')
+      }
       throw Error(
         [401, 403].includes(res.status)
           ? '模型请求失败，请检查密钥和模型访问权限'
