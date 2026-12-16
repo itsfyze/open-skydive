@@ -34,7 +34,7 @@ Skip this step for typing. If the pack is installed, **Settings** shows its stat
 
 ## 3. Find something in another window
 
-1. Download the [sample field guide](field-guide.html) and open it in a browser on your primary display. In the app, choose **Annotate desktop → Select area**, drag around the page, leave **Guide only** enabled and click **Enable annotations**. Enter `mark 500,500 Center`. The circle should appear in the middle of the selection. Each axis runs from 0 to 1000.
+1. Download the [sample field guide](field-guide.html) and open it in a browser on your primary display. In the app, choose **Control desktop → Select area**, drag around the page, enable **Guide only** in the settings drawer and click **Apply**. Enter `mark 500,500 Center`. The circle should appear in the middle of the selection. Each axis runs from 0 to 1000.
 2. Press **Esc twice within one second** to return. Choose **Control desktop**, select the page area again, choose **Local commands**, turn off **Guide only**, keep click review enabled and select **Enable desktop**.
 3. Click the browser page, then enter `find then type "Sunset Ridge"` in the floating bar. Check the target window and click **Approve** separately for the shortcut and the text. Look for the highlighted name and the **17:40** start time.
 

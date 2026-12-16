@@ -56,7 +56,7 @@ export SKYDIVE_MCP_TOKEN="$(openssl rand -hex 32)"
 npm start
 ```
 
-In the app, choose **Annotate desktop** or **Control desktop** and select a working area. Keep **Guide only** enabled for annotations. To run a command that clicks a text label, enable **Find labels with local OCR** and turn off **Guide only**. Commands use the local parser even when a cloud model is selected. After taking over, submit a new command to continue.
+In the app, choose **Control desktop** and select a working area. Keep **Guide only** enabled for annotations. To run a command that clicks a text label, enable **Find labels with local OCR** and turn off **Guide only**. Commands use the local parser even when a cloud model is selected. After taking over, submit a new command to continue.
 
 Pass the same two environment variables (`SKYDIVE_MCP_PORT` and `SKYDIVE_MCP_TOKEN`) to the MCP server process. The bridge binds strictly to `127.0.0.1` and requires `Authorization: Bearer <token>` on every request.
 

@@ -24,7 +24,6 @@ const translations = {
   连接模型: 'Connect model',
   '没有听清指令，请重试': 'Could not hear the command clearly. Please try again.',
   运行示例: 'Run demo',
-  试试桌面标注: 'Annotate desktop',
   启用桌面标注: 'Enable annotations',
   '只在屏幕上标注，不点击或输入。1 秒内双按 Esc 退出。':
     'Only draw on your screen. No clicking or typing. Press Esc twice in one second to exit.',
@@ -94,6 +93,13 @@ const translations = {
   离线语音: 'Offline speech',
   麦克风: 'Microphone',
   '模型返回了无法解析的响应，请检查接口兼容性': 'The model returned a response that could not be parsed. Check endpoint compatibility.',
+  '模型连接失败，请检查网络和服务地址': 'Could not reach the model. Check the network and endpoint.',
+  '模型请求失败，请检查模型名称、权限和额度': 'The model request failed. Check the model ID, permissions and quota.',
+  '模型请求失败，请检查密钥和模型访问权限': 'The model request failed. Check the API key and model access.',
+  '模型拒绝了请求，若模型不支持截图，请改用纯文本模型（本地 OCR 规划）':
+    'The model rejected the request. If it cannot see screenshots, switch to the text-only model (local OCR planning).',
+  '模型 45 秒内没有响应': 'The model did not respond within 45 seconds.',
+  '模型没有完成响应': 'The model did not finish its response.',
   系统默认: 'System default',
   已保存的麦克风: 'Saved microphone',
   '未连接模型：桌面控制目前只会执行内置快捷指令。先在上方连接模型并点“应用连接”，再在模式中选择它。':

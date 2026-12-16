@@ -458,6 +458,7 @@ function showSettings(desktop = cfg.desktop) {
   $('quick').checked = cfg.quick !== false
   $('modelHelp').hidden = !native || cfg.desktop
   $('settings').scrollTop = 0
+  $('dock').scrollTop = 0
   $('fastClicks').checked = cfg.fastClicks
   $('verifyGoal').checked = cfg.verifyGoal === true
   fillMicPicker()
@@ -619,7 +620,10 @@ if (native) {
   hints.push(en ? 'Double Esc to exit' : '双按 Esc 退出')
   $('help').textContent = hints.join('   ·   ')
   new ResizeObserver(() => {
-    if (cfg.desktop) call('layout', $('dock').offsetHeight)
+    // scrollHeight reports the full content height even while the dock
+    // is clamped by the panel window, so the window can grow to the
+    // work-area limit instead of being stuck at its initial size.
+    if (cfg.desktop) call('layout', Math.max($('dock').offsetHeight, $('dock').scrollHeight))
   }).observe($('dock'))
 } else {
   $('computer').hidden = true

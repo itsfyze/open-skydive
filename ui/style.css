@@ -189,7 +189,6 @@ header .right {
   color: var(--muted);
 }
 #connectLabel,
-#guideDesktop,
 #setupVoice {
   color: #2459bc;
   font-weight: 550;
@@ -202,7 +201,6 @@ header .right {
 footer .shortcuts {
   gap: 20px;
 }
-#guideDesktop i,
 #setupVoice i {
   width: 16px;
 }

@@ -43,7 +43,14 @@ export function sseToCompletion(text) {
 
 async function readCompletion(res) {
   const type = res.headers.get('content-type') || ''
-  const raw = await res.text()
+  let raw
+  try {
+    raw = await res.text()
+  } catch (e) {
+    // A stalled body read is a transport outcome, not a parse failure.
+    if (e?.name === 'TimeoutError' || e?.name === 'AbortError') throw e
+    throw Error('模型返回了无法解析的响应，请检查接口兼容性')
+  }
   if (!type.includes('text/event-stream')) {
     try {
       return JSON.parse(raw)
@@ -106,10 +113,11 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     } catch (e) {
       signal?.throwIfAborted()
       if (e.name === 'TimeoutError' || attempt >= 3) {
+        if (e.name !== 'TimeoutError') console.error('[planner] request to', url.origin, 'failed:', e?.message)
         throw Error(
           e.name === 'TimeoutError'
             ? '模型 45 秒内没有响应'
-            : '模型连接失败 (' + url.origin + (isLoopbackUrl(url) ? '，请确认模型服务正在运行' : '') + ')',
+            : '模型连接失败，请检查网络和服务地址',
         )
       }
       transport = e
@@ -142,11 +150,13 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   signal?.throwIfAborted()
   if (!res.ok) {
     await res.body?.cancel()
+    console.error('[planner] HTTP', res.status, 'from', url.origin)
     throw Error(
-      '模型请求失败 (HTTP ' +
-        res.status +
-        ')，请检查模型名称、权限和额度' +
-        ([400, 404, 415, 422].includes(res.status) ? '；若模型不支持截图，请勾选“纯文本模型（用本地 OCR 规划）”' : ''),
+      [401, 403].includes(res.status)
+        ? '模型请求失败，请检查密钥和模型访问权限'
+        : [400, 404, 415, 422].includes(res.status)
+          ? '模型拒绝了请求，若模型不支持截图，请改用纯文本模型（本地 OCR 规划）'
+          : '模型请求失败，请检查模型名称、权限和额度',
     )
   }
   record?.(data?.usage)
